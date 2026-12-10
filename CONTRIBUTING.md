@@ -1,31 +1,31 @@
-# Közreműködés a BIMScope Viewer fejlesztésében
+# Contributing to BIMScope Viewer
 
-Köszönjük, hogy hozzájárulsz a **BIMScope Viewer** nyílt forráskódú projekt fejlődéséhez!
+Thank you for helping improve **BIMScope Viewer**! Issues and pull requests are welcome in English or Hungarian.
 
-## Fejlesztői környezet indítása
+## Development setup
 
-1. Forkold a repót, majd klónozd a gépedre:
+1. Fork the repository and clone it:
    ```bash
    git clone https://github.com/niricaco/BIMScope-Viewer.git
    cd BIMScope-Viewer
    npm install
    npm run dev
    ```
-2. Készíts új feature branch-et:
+2. Create a feature branch:
    ```bash
-   git checkout -b feat/uj-funkcio
+   git checkout -b feat/my-feature
    ```
-3. Mielőtt Pull Requestet nyitsz, ellenőrizd a TypeScript típusokat és a buildet:
+3. Before opening a pull request, check types and the build:
    ```bash
    npm run lint
    npm run build
    ```
 
-## Főbb kódmodulok
+## Main code modules
 
-- `src/engine/ifcParser.ts` — `web-ifc` WebAssembly betöltő, szint- és tulajdonság-kinyerő
-- `src/engine/clashDetection.ts` — 3D AABB + háromszög-szintű ütközésvizsgáló motor
-- `src/engine/sampleIfcModels.ts` — Beépített 3 szakági STEP/IFC2X3 minta projekt generátor
-- `src/components/BimViewport.tsx` — Three.js PBR viewport, Orbit + WASD séta, sarokpont-mérés, metszősík
-- `src/components/InspectorPanel.tsx` — Fájlok, Rétegek, Ütközés, Mérés és Elem tulajdonságok panelek
-- `electron/main.cjs` — Electron asztali alkalmazás belépési pont
+- `src/engine/ifcParser.ts` — `web-ifc` WebAssembly loader, storey and property extraction
+- `src/engine/clashDetection.ts` — 3D AABB + triangle-level clash detection engine
+- `src/engine/sampleIfcModels.ts` — built-in 3-discipline STEP/IFC2X3 sample project generator
+- `src/components/BimViewport.tsx` — Three.js PBR viewport, Orbit + WASD walk, vertex-snap measurement, section planes
+- `src/components/InspectorPanel.tsx` — Files, Layers, Clash, Measurement and element property panels
+- `electron/main.cjs` — Electron desktop entry point

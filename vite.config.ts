@@ -20,10 +20,10 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'wasm/web-ifc.wasm'],
         manifest: {
           id: basePath,
-          name: 'BIMScope Viewer — 3D BIM Nézegető',
+          name: 'BIMScope Viewer — 3D BIM Viewer',
           short_name: 'BIMScope',
           description:
-            'Keresztplatformos 3D IFC nézegető WASD navigációval, pontos méréssel, rétegkezeléssel és többfájlos ütközésvizsgálattal.',
+            'Cross-platform 3D IFC viewer with WASD navigation, precise measurement, layer control and multi-file clash detection.',
           theme_color: '#0E1116',
           background_color: '#0E1116',
           display: 'standalone',

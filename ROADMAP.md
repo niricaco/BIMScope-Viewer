@@ -1,16 +1,19 @@
-# BIMScope Viewer — Fejlesztési ütemterv (Roadmap)
+# BIMScope Viewer — Roadmap
 
-Ez a dokumentum a nyílt forráskódú (MIT) BIMScope Viewer néző technikai fejlesztési irányait foglalja össze.
-Ötleteket, hibajelentéseket és hozzájárulásokat szívesen fogadunk — lásd: [CONTRIBUTING.md](CONTRIBUTING.md).
+This document outlines the technical direction of the open-source (MIT) BIMScope Viewer.
+Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## 1. Kiadás és minőség
-- [ ] **GitHub Release-ek ellenőrzése:** a `Build & Release Desktop Installers` és a `Deploy Web & PWA to GitHub Pages` munkafolyamatok sikeres futása (`.exe`, `.dmg`, `.AppImage`, `.deb`, PWA).
-- [ ] **Bemutató anyag a README-be:** rövid képernyővideó (GIF/MP4) egy nagy méretű, nyilvánosan elérhető IFC mintamodellről (WASD séta, többirányú metszés, ütközésvizsgálat).
-- [ ] **Teljesítménytesztek nagy (200–300 MB) modellekkel:** betöltési idő, memóriahasználat, FPS mérése és dokumentálása.
+## 1. Releases & quality
+- [ ] **Verify GitHub Releases:** successful runs of the `Build & Release Desktop Installers` and `Deploy Web & PWA to GitHub Pages` workflows (`.exe`, `.dmg`, `.AppImage`, `.deb`, PWA).
+- [ ] **Demo material for the README:** short screen recording (GIF/MP4) of a large, publicly available IFC sample model (WASD walk, multi-axis sections, clash detection).
+- [ ] **Performance tests with large (200–300 MB) models:** measure and document load time, memory use and FPS.
 
-## 2. Közösségi visszajelzések
-- [ ] Hibajelentések és funkciókérések gyűjtése GitHub Issues-on keresztül.
-- [ ] A visszajelzések alapján a néző alapfunkcióinak (navigáció, metszés, mérés, rétegkezelés, ütközésvizsgálat) finomítása.
+## 2. Usability
+- [ ] **English user interface** (with Hungarian kept as a second language).
 
-## 3. Kiadások (editions)
-A BIMScope Viewer néző nyílt forráskódú marad. A jövőben készülhet hozzá külön, opcionális **Pro / Cloud kiadás** további szolgáltatásokkal; ez nem érinti a nyílt forráskódú néző licencét és meglévő funkcióit.
+## 3. Community feedback
+- [ ] Collect bug reports and feature requests via GitHub Issues.
+- [ ] Refine the core viewer features (navigation, sections, measurement, layers, clash detection) based on feedback.
+
+## 4. Editions
+BIMScope Viewer stays open source. An optional, separate **Pro / Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.

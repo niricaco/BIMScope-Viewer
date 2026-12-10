@@ -1,10 +1,10 @@
-# Változásnapló (Changelog)
+# Changelog
 
-## v1.0.0 — Első nyílt forráskódú kiadás
+## v1.0.0 — First open-source release
 
-- **Többfájlos IFC2X3 / IFC4 támogatás**: Helyi WebAssembly (`web-ifc`) feldolgozás közös koordináta-igazítással.
-- **WASD + Orbit navigáció**: Teljes 3D közlekedés (`W A S D`, `Q/E`, `Shift` gyorsítás) Orbit és belső Séta (`V`) módban.
-- **3D Mérés (`M`)**: Sarokpont-illesztett pont–pont mérés `ΔX / ΔY / ΔZ` értékekkel (`m / cm / mm`).
-- **Réteg- és szintkezelés**: IFC kategóriák és épületszintek egyenkénti kapcsolása és izolálása.
-- **3D Ütközésvizsgálat**: Modellek és rétegek közötti ütközés- és védőtávolság-ellenőrzés CSV exporttal.
-- **Keresztplatformos terjesztés**: PWA offline támogatás + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) és Linux (`.AppImage` & `.deb`) csomagolás.
+- **Multi-file IFC2X3 / IFC4 support**: local WebAssembly (`web-ifc`) parsing with shared coordinate alignment.
+- **WASD + Orbit navigation**: full 3D movement (`W A S D`, `Q/E`, `Shift` boost) in Orbit and interior Walk (`V`) modes.
+- **3D measurement (`M`)**: vertex-snapped point-to-point measurement with `ΔX / ΔY / ΔZ` (`m / cm / mm`).
+- **Layer & storey control**: toggle and isolate IFC categories and building storeys.
+- **3D clash detection**: clash and clearance checks between models and layers with CSV export.
+- **Cross-platform distribution**: offline PWA + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) and Linux (`.AppImage` & `.deb`) packages.

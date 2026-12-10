@@ -1,0 +1,115 @@
+<div align="center">
+
+  <p><a href="./README.md">English</a> · <strong>Magyar</strong></p>
+
+  <img src="./public/icon.svg" alt="BIMScope Viewer logo" width="92" height="92" />
+  <h1>BIMScope Viewer</h1>
+  <p>
+    <strong>Nyílt forráskódú, keresztplatformos 3D IFC BIM nézegető, mérőeszköz és geometriai ütközésvizsgáló</strong>
+    <br />
+    Windows · macOS · Linux · Web / PWA
+  </p>
+
+  <p>
+    <a href="https://github.com/niricaco/BIMScope-Viewer/releases/latest">
+      <img src="https://img.shields.io/github/v/release/niricaco/BIMScope-Viewer?label=Let%C3%B6lt%C3%A9s%20%2F%20Release&color=0ea5e9" alt="Release" />
+    </a>
+    <a href="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml">
+      <img src="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
+    </a>
+    <a href="./LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-10b981.svg" alt="MIT License" />
+    </a>
+    <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20PWA-334155.svg" alt="Platforms" />
+  </p>
+</div>
+
+---
+
+A **BIMScope Viewer** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3 és IFC4) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
+
+## Letöltés és indítás (Minden platformra)
+
+A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMScope-Viewer/releases/latest)** oldalon tölthetők le minden operációs rendszerhez:
+
+| Platform | Fájlnév (formátum) | Leírás és használat |
+| :--- | :--- | :--- |
+| **Windows (Telepítő)** | `BIMScope-Viewer-*-win-x64-Setup.exe` | Klasszikus Windows telepítő varázslóval, Asztal és Start menü parancsikonnal. |
+| **Windows (Hordozható)** | `BIMScope-Viewer-*-win-x64-Portable.exe` | Telepítés nélkül, közvetlenül pendrive-ról vagy bármely mappából indítható `.exe`. |
+| **macOS (Apple Silicon)** | `BIMScope-Viewer-*-mac-arm64.dmg` | M1 / M2 / M3 / M4 Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
+| **macOS (Intel)** | `BIMScope-Viewer-*-mac-x64.dmg` | Intel processzoros Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
+| **Linux (Univerzális)** | `BIMScope-Viewer-*-linux-x64.AppImage` | Bármely Linux disztribúción fut telepítés nélkül (`chmod +x *.AppImage && ./BIMScope-Viewer-*.AppImage`). |
+| **Linux (Debian / Ubuntu)** | `BIMScope-Viewer-*-linux-x64.deb` | Natív `.deb` csomag (`sudo apt install ./BIMScope-Viewer-*.deb`). |
+| **Web / PWA (Böngésző)** | [GitHub Pages élő verzió](https://niricaco.github.io/BIMScope-Viewer/) | Chrome / Edge / Safari böngészőből a **Telepítés** gombbal offline asztali ablakként is telepíthető. |
+
+> **Tipp macOS / Windows indításkor:** Mivel a nyílt forráskódú közösségi kiadások még nem rendelkeznek fizetős Apple/Microsoft kódaláírással, macOS-en az első indításnál Jobb klikk → **Megnyitás** (vagy `xattr -cr "/Applications/BIMScope Viewer.app"`), Windows SmartScreen esetén pedig a **További információ → Futtatás mindenképp** opcióval indítható.
+
+---
+
+## Főbb funkciók
+
+- **Többfájlos IFC betöltés és igazítás**: Egyszerre több `.ifc` modell (pl. Építészet + Tartószerkezet + Gépészet) megnyitása Drag & Drop módszerrel, közös világkoordináta-rendszerbe igazítva.
+- **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
+- **WASD & Orbit navigáció**:
+  - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.
+  - **WASD Séta mód (`V`)**: Belső bejárás és szabad repülés egér-körülnézéssel (húzással vagy dupla kattintásos FPS nézettel) és görgővel állítható sebességgel.
+- **Pontos 3D mérés (`M`)**: Pont–pont távolságmérés automatikus sarokpont-illesztéssel (vertex snap), `ΔX / ΔY / ΔZ` bontással és `m / cm / mm` egységváltással.
+- **Réteg- és szintkezelés**: Az összes IFC entitás (`IfcWall`, `IfcSlab`, `IfcBeam`, `IfcColumn`, `IfcPipeSegment`, `IfcDuctSegment` stb.) és épületszint egyenkénti ki/bekapcsolása és izolálása.
+- **Valós 3D Ütközésvizsgálat**: Két modell vagy két rétegcsoport közötti geometriai átfedés- és védőtávolság-vizsgálat (háromszög-háromszög szintű szűréssel), 3D kiemeléssel, fókuszálással, státuszkezeléssel és **CSV exporttal**.
+- **BIM tulajdonságvizsgáló & metszősík**: Kattintással megtekinthető IFC PropertySet-ek, CAD kontúrélek, Röntgen (átlátszó) mód és valós idejű vízszintes metszősík.
+- **Beépített 3 szakági minta projekt**: Azonnali kipróbálás 3 valós IFC2X3 modellel (szándékos gépészeti-szerkezeti ütközésekkel).
+
+---
+
+## Gyorsbillentyűk
+
+| Billentyű | Funkció |
+| :--- | :--- |
+| `W` `A` `S` `D` / Nyilak | Előre, hátra, oldalazás (Orbit és Séta módban is) |
+| `E` vagy `Space` / `Q` vagy `C` | Emelkedés / Süllyedés |
+| `Shift` | Mozgás gyorsítása (2.8×) |
+| `V` | Váltás **Orbit** és **WASD Séta** mód között |
+| `M` | **3D Mérés** eszköz be/ki (`Esc` megszakítja az aktuális mérést) |
+| `F` | Teljes modell kamera-illesztése |
+| `H` | Alsó eszköztár elrejtése / megjelenítése (teljes képernyős nézet) |
+
+---
+
+## Fejlesztőknek (Forráskódból futtatás és fordítás)
+
+Előfeltétel: **Node.js 20+** és **Git**
+
+```bash
+git clone https://github.com/niricaco/BIMScope-Viewer.git
+cd BIMScope-Viewer
+npm install
+npm run dev
+```
+
+### Saját telepítő csomagok fordítása
+
+```bash
+npm run dist:win     # Windows Setup .exe + Portable .exe -> release/
+npm run dist:mac     # macOS arm64 + x64 .dmg -> release/
+npm run dist:linux   # Linux .AppImage + .deb -> release/
+```
+
+A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow** futtatásával (vagy `v1.0.0` tag pusholásával) automatikusan elkészül az összes operációs rendszer telepítője és megjelenik a **Releases** oldalon.
+
+---
+
+## Technológiai háttér
+
+- **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
+- **3D Renderelés**: Three.js (PBR `RoomEnvironment`, Shadow Map, Clipping Plane, Raycasting)
+- **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4 parser)
+- **Asztali és Offline réteg**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
+
+---
+
+## Közreműködés és Támogatás
+
+Ez a projekt az [MIT Licenc](./LICENSE) alatt nyílt forráskódú — bárki szabadon használhatja magán- és céges projektekhez is.
+- Hibajelentéshez és fejlesztési ötletekhez használd a [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) felületet.
+- Fejlesztői irányelvek a [CONTRIBUTING.md](./CONTRIBUTING.md) fájlban találhatók (angolul).
+- **Támogatás**: Ha hasznosnak találod a projektet, egy **GitHub Csillaggal (Star)** már most támogathatod — a közvetlen támogatási link később kerül hozzáadásra.
