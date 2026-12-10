@@ -1,0 +1,1249 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import {
+  FilePlus2,
+  Keyboard,
+  PanelLeftOpen,
+  WifiOff,
+  X,
+} from 'lucide-react';
+import { PWAInstallButton } from './components/PWAInstallButton';
+import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
+import { BottomDock } from './components/BottomDock';
+import { InspectorPanel } from './components/InspectorPanel';
+import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
+import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
+import { buildSampleIfcModels } from './engine/sampleIfcModels';
+import {
+  ActiveTool,
+  CameraPreset,
+  ClashRecord,
+  ClashStatus,
+  IfcElementRecord,
+  InspectorTab,
+  LoadedIfcModel,
+  MeasurementRecord,
+  NavMode,
+  SectionAxis,
+  SectionPlanesState,
+  UnitSystem,
+} from './types/bim';
+import {
+  clearSavedWorkspaceModels,
+  getWorkspaceMode,
+  loadSavedWorkspaceModels,
+  removeSavedWorkspaceModel,
+  saveWorkspaceModels,
+  setWorkspaceMode,
+  WorkspaceMode,
+} from './utils/modelStorage';
+
+interface LoadingProgressState {
+  title: string;
+  stage: string;
+  detail?: string;
+  percent: number;
+}
+
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof requestAnimationFrame !== 'undefined') {
+      requestAnimationFrame(() => setTimeout(resolve, 0));
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
+export default function App() {
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const sharedOffsetRef = useRef<THREE.Vector3 | null>(null);
+  const workspaceModeRef = useRef<WorkspaceMode>(getWorkspaceMode());
+
+  const [models, setModels] = useState<LoadedIfcModel[]>([]);
+  const [loadingState, setLoadingState] = useState<LoadingProgressState | null>({
+    title: 'BIMScope Viewer indítása',
+    stage: 'BIM motor inicializálása...',
+    percent: 12,
+  });
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
+  const [isOnline, setIsOnline] = useState(
+    typeof navigator !== 'undefined' ? navigator.onLine : true
+  );
+
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
+
+  // Inspector & Dock
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [activeTab, setActiveTab] = useState<InspectorTab>('models');
+  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+
+  // Navigation & Viewport tools
+  const [navMode, setNavMode] = useState<NavMode>('orbit');
+  const [walkSpeed, setWalkSpeed] = useState(6);
+  const [pointerLocked, setPointerLocked] = useState(false);
+  const [activeTool, setActiveTool] = useState<ActiveTool>('select');
+  const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
+  const [showGrid, setShowGrid] = useState(true);
+  const [showEdges, setShowEdges] = useState(true);
+  const [xrayMode, setXrayMode] = useState(false);
+  const [sectionEnabled, setSectionEnabled] = useState(false);
+  const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
+    y: { enabled: true, position: 4.2, flip: false },
+    x: { enabled: false, position: 0, flip: false },
+    z: { enabled: false, position: 0, flip: false },
+  });
+  const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
+  const [bgColor, setBgColor] = useState<string>(() => {
+    try {
+      return localStorage.getItem('bimscope_bg_color') || '#0E1116';
+    } catch {
+      return '#0E1116';
+    }
+  });
+  const [cameraCommand, setCameraCommand] = useState<CameraCommand | null>(null);
+
+  const handleChangeBgColor = useCallback((hex: string) => {
+    setBgColor(hex);
+    try {
+      localStorage.setItem('bimscope_bg_color', hex);
+    } catch {
+      // ignore storage restrictions
+    }
+  }, []);
+
+  // Layers & Storeys visibility
+  const [hiddenTypes, setHiddenTypes] = useState<Set<string>>(() => new Set());
+  const [hiddenStoreys, setHiddenStoreys] = useState<Set<string>>(() => new Set());
+
+  // Selection & Measurements
+  const [selectedElement, setSelectedElement] = useState<IfcElementRecord | null>(null);
+  const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
+
+  // Clash Detection state
+  const [clashTargetA, setClashTargetA] = useState<ClashTargetFilter>({ kind: 'all' });
+  const [clashTargetB, setClashTargetB] = useState<ClashTargetFilter>({ kind: 'all' });
+  const [clashToleranceMm, setClashToleranceMm] = useState(0);
+  const [clashVisibleOnly, setClashVisibleOnly] = useState(true);
+  const [isolateClashes, setIsolateClashes] = useState(false);
+  const [clashes, setClashes] = useState<ClashRecord[]>([]);
+  const [activeClashId, setActiveClashId] = useState<string | null>(null);
+  const [clashHasRun, setClashHasRun] = useState(false);
+
+  const issueCameraCommand = useCallback(
+    (cmd: Omit<CameraCommand, 'seq'>) => {
+      setCameraCommand({ ...cmd, seq: Date.now() + Math.random() });
+    },
+    []
+  );
+
+  const loadFilesBuffers = useCallback(
+    async (
+      entries: {
+        fileName: string;
+        file?: File;
+        buffer?: Uint8Array;
+        storageId?: string;
+      }[],
+      resetExisting = false,
+      persistAction: 'none' | 'replace' | 'append' = 'none'
+    ) => {
+      setErrorMsg(null);
+      if (resetExisting) {
+        sharedOffsetRef.current = null;
+      }
+
+      if (persistAction === 'replace') {
+        await clearSavedWorkspaceModels();
+      }
+
+      const newlyLoaded: LoadedIfcModel[] = [];
+      const baseIndex = resetExisting ? 0 : models.length;
+      let anyPersisted = false;
+
+      for (let i = 0; i < entries.length; i++) {
+        const entry = entries[i];
+        const filePrefix =
+          entries.length > 1 ? `(${i + 1}/${entries.length}) ` : '';
+        const title = `${filePrefix}${entry.fileName}`;
+
+        try {
+          let buf = entry.buffer;
+          if (!buf && entry.file) {
+            setLoadingState({
+              title,
+              stage: 'Fájl beolvasása lemezről...',
+              detail: `${(entry.file.size / (1024 * 1024)).toFixed(1)} MB`,
+              percent: 4,
+            });
+            await waitForPaint();
+            const ab = await entry.file.arrayBuffer();
+            buf = new Uint8Array(ab);
+          } else {
+            setLoadingState({
+              title,
+              stage: 'IFC feldolgozás előkészítése...',
+              percent: 5,
+            });
+            await waitForPaint();
+          }
+
+          if (!buf) continue;
+
+          const { model, modelOffset } = await parseIfcFile(
+            buf,
+            entry.fileName,
+            baseIndex + i,
+            sharedOffsetRef.current,
+            alignToSharedOrigin,
+            (p: ParseProgressInfo) => {
+              setLoadingState({
+                title,
+                stage: p.stage,
+                detail: p.detail,
+                percent: p.percent,
+              });
+            }
+          );
+
+          const storageId =
+            entry.storageId ||
+            (persistAction !== 'none'
+              ? `user_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`
+              : undefined);
+          if (storageId) {
+            model.storageId = storageId;
+          }
+          if (persistAction !== 'none' && storageId) {
+            setLoadingState({
+              title,
+              stage: 'Modell mentése helyi gyorsítótárba...',
+              detail: 'Frissítés (Ctrl+R) elleni védelem',
+              percent: 98,
+            });
+            await waitForPaint();
+            const ok = await saveWorkspaceModels(
+              [
+                {
+                  id: storageId,
+                  fileName: entry.fileName,
+                  buffer: buf,
+                  addedAt: Date.now() + i,
+                },
+              ],
+              false
+            );
+            if (ok) anyPersisted = true;
+          }
+
+          if (!sharedOffsetRef.current) {
+            sharedOffsetRef.current = modelOffset.clone();
+          }
+          newlyLoaded.push(model);
+        } catch (err) {
+          setErrorMsg(
+            err instanceof Error
+              ? err.message
+              : `Hiba a fájl feldolgozásakor: ${entry.fileName}`
+          );
+        }
+      }
+
+      setLoadingState(null);
+      if (newlyLoaded.length === 0) return;
+
+      if (persistAction !== 'none') {
+        if (anyPersisted) {
+          workspaceModeRef.current = 'custom';
+          setWorkspaceMode('custom');
+        } else if (persistAction === 'replace') {
+          workspaceModeRef.current = 'empty';
+          setWorkspaceMode('empty');
+        }
+      }
+
+      setModels((prev) => {
+        if (resetExisting) {
+          for (const oldModel of prev) {
+            for (const b of oldModel.batches) {
+              b.mesh.dispose();
+              if (Array.isArray(b.mesh.material)) {
+                b.mesh.material.forEach((m) => m.dispose());
+              } else {
+                b.mesh.material.dispose();
+              }
+            }
+            const disposedGeoms = new Set<THREE.BufferGeometry>();
+            for (const el of oldModel.elements.values()) {
+              for (const mesh of el.meshes) {
+                if (!disposedGeoms.has(mesh.geometry)) {
+                  disposedGeoms.add(mesh.geometry);
+                  mesh.geometry.dispose();
+                }
+              }
+            }
+          }
+        }
+
+        const next = resetExisting ? newlyLoaded : [...prev, ...newlyLoaded];
+        // Smart default clash targets when 2+ models are present
+        if (next.length >= 3) {
+          setClashTargetA({ kind: 'model', modelId: next[1].id });
+          setClashTargetB({ kind: 'model', modelId: next[2].id });
+        } else if (next.length === 2) {
+          setClashTargetA({ kind: 'model', modelId: next[0].id });
+          setClashTargetB({ kind: 'model', modelId: next[1].id });
+        }
+
+        // Auto-optimize display & navigation defaults for massive industrial/site IFC models
+        let totalElems = 0;
+        let totalTris = 0;
+        const combinedBox = new THREE.Box3();
+        for (const m of next) {
+          totalElems += m.elementCount;
+          totalTris += m.triangleCount;
+          if (!m.worldBox.isEmpty()) combinedBox.union(m.worldBox);
+        }
+        if (totalElems > 2500 || totalTris > 220_000) {
+          setShowEdges(false);
+        }
+        if (!combinedBox.isEmpty()) {
+          const sz = new THREE.Vector3();
+          combinedBox.getSize(sz);
+          const span = sz.length();
+          if (span > 120) {
+            setWalkSpeed(Math.min(80, Math.max(8, Math.round(span / 16))));
+          }
+          setSectionPlanes((curr) => ({
+            y: {
+              ...curr.y,
+              position: Number(((combinedBox.min.y + combinedBox.max.y) * 0.5).toFixed(1)),
+            },
+            x: {
+              ...curr.x,
+              position: Number(((combinedBox.min.x + combinedBox.max.x) * 0.5).toFixed(1)),
+            },
+            z: {
+              ...curr.z,
+              position: Number(((combinedBox.min.z + combinedBox.max.z) * 0.5).toFixed(1)),
+            },
+          }));
+        }
+
+        return next;
+      });
+
+      if (resetExisting) {
+        setClashes([]);
+        setActiveClashId(null);
+        setClashHasRun(false);
+        setSelectedElement(null);
+        setMeasurements([]);
+        setHiddenTypes(new Set());
+        setHiddenStoreys(new Set());
+      }
+
+      setTimeout(() => {
+        issueCameraCommand({ type: 'iso' });
+      }, 60);
+    },
+    [alignToSharedOrigin, issueCameraCommand, models.length]
+  );
+
+  const handleLoadDemoModels = useCallback(async () => {
+    workspaceModeRef.current = 'demo';
+    setWorkspaceMode('demo');
+    await clearSavedWorkspaceModels();
+    const samples = buildSampleIfcModels();
+    await loadFilesBuffers(samples, true, 'none');
+  }, [loadFilesBuffers]);
+
+  // Restore last opened IFC project on reload (Ctrl+R), or load demo project on first launch
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const mode = getWorkspaceMode();
+        workspaceModeRef.current = mode;
+
+        if (mode === 'custom') {
+          setLoadingState({
+            title: 'Munkamenet visszaállítása',
+            stage: 'Korábbi IFC fájlok betöltése a gyorsítótárból...',
+            percent: 10,
+          });
+          await waitForPaint();
+          const saved = await loadSavedWorkspaceModels();
+          if (!active) return;
+          if (saved.length > 0) {
+            await loadFilesBuffers(
+              saved.map((s) => ({
+                fileName: s.fileName,
+                buffer: s.buffer,
+                storageId: s.id,
+              })),
+              true,
+              'none'
+            );
+          } else {
+            setLoadingState(null);
+          }
+          return;
+        }
+
+        if (mode === 'empty') {
+          if (active) setLoadingState(null);
+          return;
+        }
+
+        const samples = buildSampleIfcModels();
+        if (active) {
+          await loadFilesBuffers(samples, true, 'none');
+        }
+      } catch {
+        if (active) setLoadingState(null);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const handleFilesSelected = useCallback(
+    async (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      const ifcFiles = Array.from(fileList).filter((f) =>
+        f.name.toLowerCase().endsWith('.ifc')
+      );
+      if (ifcFiles.length === 0) {
+        setErrorMsg('Kérlek válassz egy vagy több .ifc kiterjesztésű BIM fájlt.');
+        return;
+      }
+
+      const replacingDemo = workspaceModeRef.current === 'demo';
+      await loadFilesBuffers(
+        ifcFiles.map((f) => ({ fileName: f.name, file: f })),
+        replacingDemo,
+        replacingDemo ? 'replace' : 'append'
+      );
+      setActiveTab('models');
+      setInspectorOpen(true);
+    },
+    [loadFilesBuffers]
+  );
+
+  // Global keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const tag = (document.activeElement?.tagName || '').toLowerCase();
+      if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
+
+      if (e.code === 'KeyH') {
+        setDockCollapsed((prev) => !prev);
+      } else if (e.code === 'KeyM') {
+        setActiveTool((prev) => (prev === 'measure' ? 'select' : 'measure'));
+      } else if (e.code === 'KeyF') {
+        issueCameraCommand({ type: 'fit' });
+      } else if (e.code === 'KeyV') {
+        setNavMode((prev) => (prev === 'orbit' ? 'walk' : 'orbit'));
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [issueCameraCommand]);
+
+  // Model controls
+  const toggleModelVisibility = (modelId: string) => {
+    setModels((prev) =>
+      prev.map((m) => (m.id === modelId ? { ...m, visible: !m.visible } : m))
+    );
+  };
+
+  const soloModel = (modelId: string) => {
+    setModels((prev) => {
+      const allOthersHidden = prev.every((m) =>
+        m.id === modelId ? m.visible : !m.visible
+      );
+      return prev.map((m) => ({
+        ...m,
+        visible: allOthersHidden ? true : m.id === modelId,
+      }));
+    });
+  };
+
+  const changeModelOpacity = (modelId: string, opacity: number) => {
+    setModels((prev) =>
+      prev.map((m) => (m.id === modelId ? { ...m, opacity } : m))
+    );
+  };
+
+  const toggleModelTint = (modelId: string) => {
+    setModels((prev) =>
+      prev.map((m) =>
+        m.id === modelId ? { ...m, useTintColor: !m.useTintColor } : m
+      )
+    );
+  };
+
+  const changeModelTintColor = (modelId: string, tintColor: string) => {
+    setModels((prev) =>
+      prev.map((m) =>
+        m.id === modelId ? { ...m, tintColor, useTintColor: true } : m
+      )
+    );
+  };
+
+  const removeModel = (modelId: string) => {
+    setModels((prev) => {
+      const target = prev.find((m) => m.id === modelId);
+      if (target) {
+        if (target.storageId) {
+          void removeSavedWorkspaceModel(target.storageId);
+        }
+        for (const b of target.batches) {
+          b.mesh.dispose();
+          if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((m) => m.dispose());
+          else b.mesh.material.dispose();
+        }
+        const disposedGeoms = new Set<THREE.BufferGeometry>();
+        for (const el of target.elements.values()) {
+          for (const mesh of el.meshes) {
+            if (!disposedGeoms.has(mesh.geometry)) {
+              disposedGeoms.add(mesh.geometry);
+              mesh.geometry.dispose();
+            }
+          }
+        }
+      }
+      const next = prev.filter((m) => m.id !== modelId);
+      if (next.length === 0) {
+        sharedOffsetRef.current = null;
+        workspaceModeRef.current = 'empty';
+        setWorkspaceMode('empty');
+        void clearSavedWorkspaceModels();
+      }
+      return next;
+    });
+    if (selectedElement?.modelId === modelId) setSelectedElement(null);
+    setClashes((prev) =>
+      prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId)
+    );
+  };
+
+  const downloadModel = async (model: LoadedIfcModel) => {
+    let bufferToSave = model.rawBuffer;
+    if (!bufferToSave && model.storageId) {
+      const saved = await loadSavedWorkspaceModels();
+      bufferToSave = saved.find((s) => s.id === model.storageId)?.buffer;
+    }
+    if (!bufferToSave) {
+      setErrorMsg(
+        'Ez a nagyméretű modell memóriakímélő módban töltődött be és nem található a gyorsítótárban.'
+      );
+      return;
+    }
+    const copy = new Uint8Array(bufferToSave);
+    const blob = new Blob([copy.buffer], { type: 'application/x-step' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = model.fileName;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const focusModel = (model: LoadedIfcModel) => {
+    if (!model.worldBox.isEmpty()) {
+      issueCameraCommand({ type: 'focus-box', box: model.worldBox });
+    }
+  };
+
+  // Layer & Storey controls
+  const toggleTypeVisibility = (ifcType: string) => {
+    setHiddenTypes((prev) => {
+      const next = new Set(prev);
+      if (next.has(ifcType)) next.delete(ifcType);
+      else next.add(ifcType);
+      return next;
+    });
+  };
+
+  const isolateType = (ifcType: string) => {
+    const allTypes = new Set<string>();
+    for (const m of models) {
+      for (const t of m.types) allTypes.add(t);
+    }
+    const currentlyIsolated =
+      !hiddenTypes.has(ifcType) &&
+      Array.from(allTypes).every((t) => t === ifcType || hiddenTypes.has(t));
+
+    if (currentlyIsolated) {
+      setHiddenTypes(new Set());
+    } else {
+      const next = new Set<string>();
+      for (const t of allTypes) {
+        if (t !== ifcType) next.add(t);
+      }
+      setHiddenTypes(next);
+    }
+  };
+
+  const showAllTypes = () => setHiddenTypes(new Set());
+  const hideAllTypes = () => {
+    const next = new Set<string>();
+    for (const m of models) {
+      for (const t of m.types) next.add(t);
+    }
+    setHiddenTypes(next);
+  };
+
+  const toggleStoreyVisibility = (storeyName: string) => {
+    setHiddenStoreys((prev) => {
+      const next = new Set(prev);
+      if (next.has(storeyName)) next.delete(storeyName);
+      else next.add(storeyName);
+      return next;
+    });
+  };
+
+  // Clash Detection handlers
+  const handleRunClashDetection = () => {
+    const results = runClashDetection({
+      models,
+      targetA: clashTargetA,
+      targetB: clashTargetB,
+      toleranceMm: clashToleranceMm,
+      hiddenTypes,
+      hiddenStoreys,
+      visibleOnly: clashVisibleOnly,
+    });
+    setClashes(results);
+    setClashHasRun(true);
+    setActiveClashId(results[0]?.id ?? null);
+    if (results[0]) {
+      issueCameraCommand({
+        type: 'focus-point',
+        point: results[0].intersectionCenter,
+      });
+    }
+  };
+
+  const handleSelectClash = (clash: ClashRecord) => {
+    setActiveClashId(clash.id);
+    issueCameraCommand({
+      type: 'focus-point',
+      point: clash.intersectionCenter,
+    });
+  };
+
+  const handleChangeClashStatus = (clashId: string, status: ClashStatus) => {
+    setClashes((prev) =>
+      prev.map((c) => (c.id === clashId ? { ...c, status } : c))
+    );
+  };
+
+  const handleExportClashesCsv = () => {
+    const header = [
+      'Sorszám',
+      'Típus',
+      'Átfedés (mm)',
+      'Státusz',
+      'Modell A',
+      'Elem A',
+      'IFC Kategória A',
+      'Modell B',
+      'Elem B',
+      'IFC Kategória B',
+      'Szint',
+    ];
+    const rows = clashes.map((c) => [
+      c.index,
+      c.severity === 'hard' ? 'Kemény ütközés' : 'Védőtáv sértés',
+      c.penetrationMm,
+      c.status,
+      c.modelAName,
+      c.elementAName,
+      c.elementAType,
+      c.modelBName,
+      c.elementBName,
+      c.elementBType,
+      c.storeyName,
+    ]);
+    const csv = [header, ...rows]
+      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `utkozesvizsgalat_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Measurement handlers
+  const handleAddMeasurement = useCallback(
+    (m: Omit<MeasurementRecord, 'id' | 'label'>) => {
+      const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      setMeasurements((prev) => [
+        ...prev,
+        {
+          ...m,
+          id,
+          label: formatDistance(m.distance, unitSystem),
+        },
+      ]);
+    },
+    [unitSystem]
+  );
+
+  const handleFocusMeasurement = (m: MeasurementRecord) => {
+    issueCameraCommand({
+      type: 'focus-point',
+      point: [
+        (m.p1[0] + m.p2[0]) / 2,
+        (m.p1[1] + m.p2[1]) / 2,
+        (m.p1[2] + m.p2[2]) / 2,
+      ],
+    });
+  };
+
+  const handleSelectElement = useCallback((elem: IfcElementRecord | null) => {
+    setSelectedElement(elem);
+    if (elem) {
+      setActiveTab('properties');
+      setInspectorOpen(true);
+    }
+  }, []);
+
+  const openInspectorTab = (tab: InspectorTab) => {
+    setActiveTab(tab);
+    setInspectorOpen(true);
+  };
+
+  return (
+    <div
+      className="w-screen h-screen flex flex-col bg-[#0E1116] text-slate-100 overflow-hidden"
+      onDragOver={(e) => {
+        e.preventDefault();
+        setIsDraggingFiles(true);
+      }}
+      onDragLeave={(e) => {
+        if (e.currentTarget === e.target) setIsDraggingFiles(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setIsDraggingFiles(false);
+        handleFilesSelected(e.dataTransfer.files);
+      }}
+    >
+      {/* Hidden Multi-File Input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".ifc"
+        multiple
+        className="hidden"
+        onChange={(e) => {
+          handleFilesSelected(e.target.files);
+          e.target.value = '';
+        }}
+      />
+
+      {/* Top Bar (3-zone contract) */}
+      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center justify-between gap-8 shrink-0 z-30">
+        {/* Zone 1: Brand Title */}
+        <a
+          href="#viewport"
+          onClick={(e) => {
+            e.preventDefault();
+            issueCameraCommand({ type: 'iso' });
+          }}
+          className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+        >
+          BIMScope Viewer
+        </a>
+
+        {/* Zone 2: Clean Single-Line Nav Links */}
+        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+          <button
+            onClick={() => openInspectorTab('models')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              inspectorOpen && activeTab === 'models' ? 'text-sky-400' : ''
+            }`}
+          >
+            Fájlok ({models.length})
+          </button>
+          <button
+            onClick={() => openInspectorTab('layers')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              inspectorOpen && activeTab === 'layers' ? 'text-sky-400' : ''
+            }`}
+          >
+            Rétegek
+          </button>
+          <button
+            onClick={() => openInspectorTab('clash')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              inspectorOpen && activeTab === 'clash' ? 'text-sky-400' : ''
+            }`}
+          >
+            Ütközésvizsgálat
+          </button>
+          <button
+            onClick={() => openInspectorTab('measure')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              inspectorOpen && activeTab === 'measure' ? 'text-sky-400' : ''
+            }`}
+          >
+            Mérések
+          </button>
+          <button
+            onClick={() => setHelpOpen(true)}
+            className="hover:text-white transition-colors whitespace-nowrap shrink-0"
+          >
+            Irányítás
+          </button>
+        </nav>
+
+        {/* Zone 3: Primary Action & PWA Install */}
+        <div className="flex items-center gap-2 shrink-0">
+          <PWAInstallButton />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+          >
+            <FilePlus2 className="w-3.5 h-3.5" />
+            <span>IFC megnyitása</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Main Workspace */}
+      <div className="flex-1 flex min-h-0 relative">
+        <InspectorPanel
+          open={inspectorOpen}
+          activeTab={activeTab}
+          onTabChange={setActiveTab}
+          onClose={() => setInspectorOpen(false)}
+          models={models}
+          alignToSharedOrigin={alignToSharedOrigin}
+          onToggleAlignSharedOrigin={() => setAlignToSharedOrigin((v) => !v)}
+          onOpenFilePicker={() => fileInputRef.current?.click()}
+          onLoadDemoModels={handleLoadDemoModels}
+          onToggleModelVisibility={toggleModelVisibility}
+          onSoloModel={soloModel}
+          onModelOpacityChange={changeModelOpacity}
+          onToggleModelTint={toggleModelTint}
+          onChangeModelTintColor={changeModelTintColor}
+          onRemoveModel={removeModel}
+          onDownloadModel={downloadModel}
+          onFocusModel={focusModel}
+          hiddenTypes={hiddenTypes}
+          hiddenStoreys={hiddenStoreys}
+          onToggleTypeVisibility={toggleTypeVisibility}
+          onIsolateType={isolateType}
+          onShowAllTypes={showAllTypes}
+          onHideAllTypes={hideAllTypes}
+          onToggleStoreyVisibility={toggleStoreyVisibility}
+          onShowAllStoreys={() => setHiddenStoreys(new Set())}
+          clashTargetA={clashTargetA}
+          clashTargetB={clashTargetB}
+          clashToleranceMm={clashToleranceMm}
+          clashVisibleOnly={clashVisibleOnly}
+          isolateClashes={isolateClashes}
+          clashes={clashes}
+          activeClashId={activeClashId}
+          clashHasRun={clashHasRun}
+          onChangeClashTargetA={setClashTargetA}
+          onChangeClashTargetB={setClashTargetB}
+          onChangeClashToleranceMm={setClashToleranceMm}
+          onToggleClashVisibleOnly={() => setClashVisibleOnly((v) => !v)}
+          onToggleIsolateClashes={() => setIsolateClashes((v) => !v)}
+          onRunClashDetection={handleRunClashDetection}
+          onClearClashes={() => {
+            setClashes([]);
+            setActiveClashId(null);
+            setClashHasRun(false);
+          }}
+          onSelectClash={handleSelectClash}
+          onChangeClashStatus={handleChangeClashStatus}
+          onExportClashesCsv={handleExportClashesCsv}
+          measurements={measurements}
+          unitSystem={unitSystem}
+          onChangeUnitSystem={setUnitSystem}
+          onDeleteMeasurement={(id) =>
+            setMeasurements((prev) => prev.filter((m) => m.id !== id))
+          }
+          onClearMeasurements={() => setMeasurements([])}
+          onFocusMeasurement={handleFocusMeasurement}
+          selectedElement={selectedElement}
+          onFocusSelectedElement={() => {
+            if (selectedElement && !selectedElement.worldBox.isEmpty()) {
+              issueCameraCommand({
+                type: 'focus-box',
+                box: selectedElement.worldBox,
+              });
+            }
+          }}
+        />
+
+        {/* 3D Viewport Area */}
+        <main className="flex-1 relative min-w-0 h-full">
+          <BimViewport
+            models={models}
+            hiddenTypes={hiddenTypes}
+            hiddenStoreys={hiddenStoreys}
+            navMode={navMode}
+            activeTool={activeTool}
+            walkSpeed={walkSpeed}
+            unitSystem={unitSystem}
+            bgColor={bgColor}
+            showGrid={showGrid}
+            showEdges={showEdges}
+            xrayMode={xrayMode}
+            sectionEnabled={sectionEnabled}
+            sectionPlanes={sectionPlanes}
+            selectedElementId={selectedElement?.id ?? null}
+            clashes={clashes}
+            activeClashId={activeClashId}
+            isolateClashes={isolateClashes}
+            cameraCommand={cameraCommand}
+            measurements={measurements}
+            onSelectElement={handleSelectElement}
+            onAddMeasurement={handleAddMeasurement}
+            onPointerLockChange={setPointerLocked}
+            onWalkSpeedChange={setWalkSpeed}
+          />
+
+          {/* Reopen Inspector Button when collapsed */}
+          {!inspectorOpen && (
+            <button
+              onClick={() => setInspectorOpen(true)}
+              className="absolute top-4 left-4 z-20 px-3 py-2 rounded-lg bg-[#141922]/95 border border-white/10 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-2 shadow-lg"
+            >
+              <PanelLeftOpen className="w-4 h-4 text-sky-400" />
+              <span>Kezelőpanel</span>
+            </button>
+          )}
+
+          {/* Subtle WASD Walk hint when in Walk mode */}
+          {navMode === 'walk' && (
+            <div className="pointer-events-none absolute top-4 right-4 z-10 px-3 py-1.5 rounded-lg bg-[#141922]/95 border border-white/10 text-xs text-slate-300">
+              {pointerLocked
+                ? 'FPS nézet aktív · Esc a kilépéshez · WASD mozgás · E/Q fel-le'
+                : 'WASD mozgás · E/Q fel-le · Shift gyorsítás · Húzd az egeret vagy nyomj L-t FPS zároláshoz'}
+            </div>
+          )}
+
+          {/* Empty workspace prompt (never forces demo back after user cleared models) */}
+          {models.length === 0 && !loadingState && (
+            <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none p-6">
+              <div className="pointer-events-auto rounded-xl bg-[#141922]/92 border border-white/10 p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
+                <p className="text-sm font-semibold text-white">
+                  Nincs betöltött IFC modell
+                </p>
+                <p className="text-xs text-slate-400">
+                  Húzz ide egy vagy több .ifc fájlt, vagy nyisd meg a számítógépedről.
+                </p>
+                <div className="flex items-center justify-center gap-2 pt-1">
+                  <button
+                    onClick={() => fileInputRef.current?.click()}
+                    className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
+                  >
+                    IFC fájl megnyitása
+                  </button>
+                  <button
+                    onClick={handleLoadDemoModels}
+                    className="px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-xs font-medium transition-colors"
+                  >
+                    Minta projekt
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Bottom Control Dock */}
+          {(() => {
+            const getAxisBounds = (axis: SectionAxis): [number, number] => {
+              let minV = Infinity;
+              let maxV = -Infinity;
+              for (const m of models) {
+                if (m.visible && !m.worldBox.isEmpty()) {
+                  const aMin = m.worldBox.min[axis];
+                  const aMax = m.worldBox.max[axis];
+                  if (aMin < minV) minV = aMin;
+                  if (aMax > maxV) maxV = aMax;
+                }
+              }
+              if (!Number.isFinite(minV) || !Number.isFinite(maxV)) return [-10, 20];
+              return [Math.floor(minV - 1), Math.ceil(maxV + 1)];
+            };
+            const sectionBoundsByAxis: Record<SectionAxis, [number, number]> = {
+              y: getAxisBounds('y'),
+              x: getAxisBounds('x'),
+              z: getAxisBounds('z'),
+            };
+            return (
+              <BottomDock
+                collapsed={dockCollapsed}
+                onToggleCollapse={() => setDockCollapsed((v) => !v)}
+                navMode={navMode}
+                onChangeNavMode={setNavMode}
+                walkSpeed={walkSpeed}
+                onChangeWalkSpeed={setWalkSpeed}
+                activeTool={activeTool}
+                onChangeTool={setActiveTool}
+                bgColor={bgColor}
+                onChangeBgColor={handleChangeBgColor}
+                showEdges={showEdges}
+                onToggleEdges={() => setShowEdges((v) => !v)}
+                xrayMode={xrayMode}
+                onToggleXray={() => setXrayMode((v) => !v)}
+                showGrid={showGrid}
+                onToggleGrid={() => setShowGrid((v) => !v)}
+                sectionEnabled={sectionEnabled}
+                onToggleSection={() => {
+                  setSectionEnabled((prev) => {
+                    const next = !prev;
+                    if (
+                      next &&
+                      !sectionPlanes.y.enabled &&
+                      !sectionPlanes.x.enabled &&
+                      !sectionPlanes.z.enabled
+                    ) {
+                      setSectionPlanes((sp) => ({
+                        ...sp,
+                        y: { ...sp.y, enabled: true },
+                      }));
+                    }
+                    return next;
+                  });
+                }}
+                sectionPlanes={sectionPlanes}
+                sectionBoundsByAxis={sectionBoundsByAxis}
+                onToggleSectionAxis={(axis) => {
+                  setSectionPlanes((prev) => {
+                    const nextEnabled = !prev[axis].enabled;
+                    const [minB, maxB] = sectionBoundsByAxis[axis];
+                    const posInBounds =
+                      prev[axis].position >= minB && prev[axis].position <= maxB
+                        ? prev[axis].position
+                        : Number(((minB + maxB) * 0.5).toFixed(1));
+                    return {
+                      ...prev,
+                      [axis]: {
+                        ...prev[axis],
+                        enabled: nextEnabled,
+                        position: posInBounds,
+                      },
+                    };
+                  });
+                }}
+                onChangeSectionPosition={(axis, position) => {
+                  setSectionPlanes((prev) => ({
+                    ...prev,
+                    [axis]: { ...prev[axis], position },
+                  }));
+                }}
+                onToggleSectionFlip={(axis) => {
+                  setSectionPlanes((prev) => ({
+                    ...prev,
+                    [axis]: { ...prev[axis], flip: !prev[axis].flip },
+                  }));
+                }}
+                onResetSections={() => {
+                  setSectionPlanes({
+                    y: {
+                      enabled: true,
+                      position: Number(
+                        ((sectionBoundsByAxis.y[0] + sectionBoundsByAxis.y[1]) * 0.5).toFixed(1)
+                      ),
+                      flip: false,
+                    },
+                    x: {
+                      enabled: false,
+                      position: Number(
+                        ((sectionBoundsByAxis.x[0] + sectionBoundsByAxis.x[1]) * 0.5).toFixed(1)
+                      ),
+                      flip: false,
+                    },
+                    z: {
+                      enabled: false,
+                      position: Number(
+                        ((sectionBoundsByAxis.z[0] + sectionBoundsByAxis.z[1]) * 0.5).toFixed(1)
+                      ),
+                      flip: false,
+                    },
+                  });
+                }}
+                onCameraPreset={(preset: CameraPreset) =>
+                  issueCameraCommand({ type: preset })
+                }
+              />
+            );
+          })()}
+        </main>
+      </div>
+
+      {/* Drag & Drop Overlay */}
+      {isDraggingFiles && (
+        <div className="fixed inset-0 z-50 bg-[#0E1116]/90 border-2 border-dashed border-sky-400 flex items-center justify-center pointer-events-none">
+          <div className="text-center space-y-2">
+            <FilePlus2 className="w-10 h-10 text-sky-400 mx-auto" />
+            <div className="text-lg font-semibold text-white">
+              Engedd el az IFC fájlokat a megnyitáshoz
+            </div>
+            <div className="text-xs text-slate-400">
+              Egyszerre több .ifc modell is betölthető közös koordináta-rendszerbe
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Animated CAD Loading Overlay */}
+      {loadingState && (
+        <div className="fixed inset-0 z-50 bg-[#0E1116]/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl bg-[#141922] border border-sky-500/25 p-6 shadow-2xl space-y-4">
+            <div className="flex items-center gap-4">
+              <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
+                <div className="absolute inset-0 rounded-full border-2 border-sky-500/20" />
+                <div className="absolute inset-0 rounded-full border-2 border-transparent border-t-sky-400 border-r-sky-400/60 animate-spin" />
+                <div className="w-2.5 h-2.5 rounded-sm bg-sky-400 animate-pulse" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold text-white truncate">
+                    {loadingState.title}
+                  </h3>
+                  <span className="text-xs font-mono font-semibold text-sky-400 shrink-0">
+                    {Math.min(100, Math.max(0, Math.round(loadingState.percent)))}%
+                  </span>
+                </div>
+                <p className="text-xs text-slate-300 mt-0.5 truncate">
+                  {loadingState.stage}
+                </p>
+              </div>
+            </div>
+
+            <div className="w-full h-2 rounded-full bg-white/[0.06] overflow-hidden">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-400 to-sky-400 transition-all duration-200"
+                style={{
+                  width: `${Math.min(100, Math.max(4, loadingState.percent))}%`,
+                }}
+              />
+            </div>
+
+            <div className="flex items-center justify-between text-[11px] text-slate-400">
+              <span className="truncate">
+                {loadingState.detail || 'Helyi WebAssembly feldolgozás...'}
+              </span>
+              <span className="shrink-0 text-slate-500">BIMScope Viewer</span>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Offline Indicator */}
+      {!isOnline && (
+        <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-lg bg-amber-950 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 shadow-xl">
+          <WifiOff className="w-3.5 h-3.5 text-amber-400" />
+          <span>Offline mód — helyi gyorsítótárból fut</span>
+        </div>
+      )}
+
+      {/* Error Toast */}
+      {errorMsg && (
+        <div className="fixed top-16 right-5 z-40 px-4 py-2.5 rounded-lg bg-red-950 border border-red-500/40 text-xs text-red-100 flex items-center gap-3 shadow-xl">
+          <span>{errorMsg}</span>
+          <button
+            onClick={() => setErrorMsg(null)}
+            className="text-red-300 hover:text-white"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Help / Shortcuts Modal */}
+      {helpOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 flex items-center justify-center p-4"
+          onClick={() => setHelpOpen(false)}
+        >
+          <div
+            className="w-full max-w-lg rounded-xl bg-[#141922] border border-white/10 p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-base font-semibold text-white">
+                <Keyboard className="w-4 h-4 text-sky-400" />
+                <span>Irányítás és billentyűparancsok (Win / Mac / Linux)</span>
+              </div>
+              <button
+                onClick={() => setHelpOpen(false)}
+                className="p-1 rounded text-slate-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="divide-y divide-white/[0.06] text-xs">
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Közlekedés (Orbit és Séta módban is)</span>
+                <span className="font-mono text-sky-300">W A S D / Nyilak</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Emelkedés / Süllyedés</span>
+                <span className="font-mono text-sky-300">E vagy Space / Q vagy C</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Gyorsítás</span>
+                <span className="font-mono text-sky-300">Shift nyomva tartása</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Körülnézés WASD Séta módban</span>
+                <span className="font-mono text-sky-300">Egér húzás / L gomb FPS</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Mérés eszköz (sarokpont illesztéssel)</span>
+                <span className="font-mono text-sky-300">M (Esc a megszakításhoz)</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Váltás Orbit / WASD Séta között</span>
+                <span className="font-mono text-sky-300">V</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Teljes modell a nézetbe (Zoom Extents)</span>
+                <span className="font-mono text-sky-300">Dupla görgőkatt / Dupla 2-ujjas kopp / F</span>
+              </div>
+              <div className="py-2.5 flex justify-between gap-4">
+                <span className="text-slate-300">Alsó eszköztár elrejtése</span>
+                <span className="font-mono text-sky-300">H</span>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Minden IFC fájl helyben, a böngésző WebAssembly motorjával kerül feldolgozásra — az adatok nem hagyják el a gépedet.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

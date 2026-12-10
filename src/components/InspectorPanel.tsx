@@ -1,0 +1,884 @@
+import React, { useMemo } from 'react';
+import {
+  AlertTriangle,
+  Box,
+  CheckCircle2,
+  Crosshair,
+  Download,
+  Eye,
+  EyeOff,
+  FilePlus2,
+  Focus,
+  Layers,
+  Palette,
+  Ruler,
+  SlidersHorizontal,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  ClashRecord,
+  ClashStatus,
+  IfcElementRecord,
+  InspectorTab,
+  LoadedIfcModel,
+  MeasurementRecord,
+  UnitSystem,
+} from '../types/bim';
+import { ClashTargetFilter } from '../engine/clashDetection';
+import { getIfcCategoryLabel } from '../utils/ifcCategories';
+import { formatDistance } from './BimViewport';
+
+interface InspectorPanelProps {
+  open: boolean;
+  activeTab: InspectorTab;
+  onTabChange: (tab: InspectorTab) => void;
+  onClose: () => void;
+
+  // Models
+  models: LoadedIfcModel[];
+  alignToSharedOrigin: boolean;
+  onToggleAlignSharedOrigin: () => void;
+  onOpenFilePicker: () => void;
+  onLoadDemoModels: () => void;
+  onToggleModelVisibility: (modelId: string) => void;
+  onSoloModel: (modelId: string) => void;
+  onModelOpacityChange: (modelId: string, opacity: number) => void;
+  onToggleModelTint: (modelId: string) => void;
+  onChangeModelTintColor: (modelId: string, color: string) => void;
+  onRemoveModel: (modelId: string) => void;
+  onDownloadModel: (model: LoadedIfcModel) => void;
+  onFocusModel: (model: LoadedIfcModel) => void;
+
+  // Layers & Storeys
+  hiddenTypes: Set<string>;
+  hiddenStoreys: Set<string>;
+  onToggleTypeVisibility: (ifcType: string) => void;
+  onIsolateType: (ifcType: string) => void;
+  onShowAllTypes: () => void;
+  onHideAllTypes: () => void;
+  onToggleStoreyVisibility: (storeyName: string) => void;
+  onShowAllStoreys: () => void;
+
+  // Clash detection
+  clashTargetA: ClashTargetFilter;
+  clashTargetB: ClashTargetFilter;
+  clashToleranceMm: number;
+  clashVisibleOnly: boolean;
+  isolateClashes: boolean;
+  clashes: ClashRecord[];
+  activeClashId: string | null;
+  clashHasRun: boolean;
+  onChangeClashTargetA: (t: ClashTargetFilter) => void;
+  onChangeClashTargetB: (t: ClashTargetFilter) => void;
+  onChangeClashToleranceMm: (mm: number) => void;
+  onToggleClashVisibleOnly: () => void;
+  onToggleIsolateClashes: () => void;
+  onRunClashDetection: () => void;
+  onClearClashes: () => void;
+  onSelectClash: (clash: ClashRecord) => void;
+  onChangeClashStatus: (clashId: string, status: ClashStatus) => void;
+  onExportClashesCsv: () => void;
+
+  // Measurements
+  measurements: MeasurementRecord[];
+  unitSystem: UnitSystem;
+  onChangeUnitSystem: (u: UnitSystem) => void;
+  onDeleteMeasurement: (id: string) => void;
+  onClearMeasurements: () => void;
+  onFocusMeasurement: (m: MeasurementRecord) => void;
+
+  // Selected Element
+  selectedElement: IfcElementRecord | null;
+  onFocusSelectedElement: () => void;
+}
+
+function encodeFilterValue(f: ClashTargetFilter): string {
+  if (f.kind === 'all') return 'all';
+  if (f.kind === 'model') return `model:${f.modelId}`;
+  return `layer:${f.ifcType}`;
+}
+
+function decodeFilterValue(val: string): ClashTargetFilter {
+  if (val === 'all') return { kind: 'all' };
+  if (val.startsWith('model:')) return { kind: 'model', modelId: val.slice(6) };
+  if (val.startsWith('layer:')) return { kind: 'layer', ifcType: val.slice(6) };
+  return { kind: 'all' };
+}
+
+export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
+  const {
+    open,
+    activeTab,
+    onTabChange,
+    onClose,
+    models,
+    alignToSharedOrigin,
+    onToggleAlignSharedOrigin,
+    onOpenFilePicker,
+    onLoadDemoModels,
+    onToggleModelVisibility,
+    onSoloModel,
+    onModelOpacityChange,
+    onToggleModelTint,
+    onChangeModelTintColor,
+    onRemoveModel,
+    onDownloadModel,
+    onFocusModel,
+    hiddenTypes,
+    hiddenStoreys,
+    onToggleTypeVisibility,
+    onIsolateType,
+    onShowAllTypes,
+    onHideAllTypes,
+    onToggleStoreyVisibility,
+    onShowAllStoreys,
+    clashTargetA,
+    clashTargetB,
+    clashToleranceMm,
+    clashVisibleOnly,
+    isolateClashes,
+    clashes,
+    activeClashId,
+    clashHasRun,
+    onChangeClashTargetA,
+    onChangeClashTargetB,
+    onChangeClashToleranceMm,
+    onToggleClashVisibleOnly,
+    onToggleIsolateClashes,
+    onRunClashDetection,
+    onClearClashes,
+    onSelectClash,
+    onChangeClashStatus,
+    onExportClashesCsv,
+    measurements,
+    unitSystem,
+    onChangeUnitSystem,
+    onDeleteMeasurement,
+    onClearMeasurements,
+    onFocusMeasurement,
+    selectedElement,
+    onFocusSelectedElement,
+  } = props;
+
+  // Aggregate layers across all loaded models
+  const aggregatedTypes = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const m of models) {
+      for (const el of m.elements.values()) {
+        counts.set(el.ifcType, (counts.get(el.ifcType) ?? 0) + 1);
+      }
+    }
+    return Array.from(counts.entries())
+      .map(([ifcType, count]) => ({
+        ifcType,
+        label: getIfcCategoryLabel(ifcType),
+        count,
+        visible: !hiddenTypes.has(ifcType),
+      }))
+      .sort((a, b) => b.count - a.count);
+  }, [models, hiddenTypes]);
+
+  const aggregatedStoreys = useMemo(() => {
+    const map = new Map<string, { name: string; elevation: number; count: number }>();
+    for (const m of models) {
+      for (const el of m.elements.values()) {
+        const stMeta = m.storeys.find((s) => s.name === el.storeyName);
+        const existing = map.get(el.storeyName);
+        if (existing) {
+          existing.count += 1;
+        } else {
+          map.set(el.storeyName, {
+            name: el.storeyName,
+            elevation: stMeta?.elevation ?? 999,
+            count: 1,
+          });
+        }
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.elevation - b.elevation);
+  }, [models]);
+
+  const selectedDims = useMemo(() => {
+    if (!selectedElement || selectedElement.worldBox.isEmpty()) return null;
+    const { min, max } = selectedElement.worldBox;
+    return {
+      x: Math.abs(max.x - min.x),
+      y: Math.abs(max.y - min.y),
+      z: Math.abs(max.z - min.z),
+    };
+  }, [selectedElement]);
+
+  if (!open) return null;
+
+  const tabs: { id: InspectorTab; label: string; count?: number }[] = [
+    { id: 'models', label: 'Fájlok', count: models.length },
+    { id: 'layers', label: 'Rétegek', count: aggregatedTypes.length },
+    { id: 'clash', label: 'Ütközés', count: clashes.length },
+    { id: 'measure', label: 'Mérés', count: measurements.length },
+    { id: 'properties', label: 'Elem' },
+  ];
+
+  return (
+    <aside className="w-[340px] max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20">
+      {/* Tab Bar */}
+      <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
+        <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
+          {tabs.map((t) => {
+            const active = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                onClick={() => onTabChange(t.id)}
+                className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
+                  active
+                    ? 'bg-sky-500/15 text-sky-300'
+                    : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
+                }`}
+              >
+                <span>{t.label}</span>
+                {t.count !== undefined && t.count > 0 && (
+                  <span className="font-mono tabular-nums text-[10px] text-slate-400">
+                    {t.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          onClick={onClose}
+          title="Oldalsáv elrejtése"
+          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors shrink-0"
+        >
+          <X className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Tab Body */}
+      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+        {/* 1. MODELS TAB */}
+        {activeTab === 'models' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={onOpenFilePicker}
+                className="flex-1 px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+              >
+                <FilePlus2 className="w-3.5 h-3.5" />
+                <span>IFC fájlok megnyitása</span>
+              </button>
+              <button
+                onClick={onLoadDemoModels}
+                className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
+              >
+                Minta projekt
+              </button>
+            </div>
+
+            <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
+              <div>
+                <div className="text-xs font-medium text-slate-200">
+                  Közös koordináta-rendszer
+                </div>
+                <div className="text-[11px] text-slate-400">
+                  Több szakági IFC pontos egymásra illesztése
+                </div>
+              </div>
+              <input
+                type="checkbox"
+                checked={alignToSharedOrigin}
+                onChange={onToggleAlignSharedOrigin}
+                className="accent-sky-500 w-4 h-4 cursor-pointer"
+              />
+            </label>
+
+            {models.length === 0 ? (
+              <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
+                <Box className="w-8 h-8 text-slate-500 mx-auto" />
+                <div className="text-sm font-medium text-slate-300">
+                  Nincs betöltött IFC modell
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Húzz be egy vagy több .ifc fájlt az ablakba, vagy töltsd be a 3 szakági minta projektet.
+                </p>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {models.map((m) => (
+                  <div key={m.id} className="py-3 first:pt-0 space-y-2.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-slate-100 truncate">
+                          {m.fileName}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                          {m.schema} · {m.elementCount} elem · {(m.fileSize / 1024).toFixed(0)} KB
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          onClick={() => onToggleModelVisibility(m.id)}
+                          title={m.visible ? 'Modell elrejtése' : 'Modell megjelenítése'}
+                          className={`p-1.5 rounded-md transition-colors ${
+                            m.visible
+                              ? 'text-sky-400 bg-sky-500/10 hover:bg-sky-500/20'
+                              : 'text-slate-500 hover:text-slate-300 hover:bg-white/[0.05]'
+                          }`}
+                        >
+                          {m.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          onClick={() => onSoloModel(m.id)}
+                          title="Csak ez a modell (Izolálás)"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
+                        >
+                          <Focus className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          onClick={() => onFocusModel(m)}
+                          title="Ráközelítés"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
+                        >
+                          <Crosshair className="w-3.5 h-3.5" />
+                        </button>
+                        {m.rawBuffer && (
+                          <button
+                            onClick={() => onDownloadModel(m)}
+                            title="IFC fájl letöltése"
+                            className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
+                          >
+                            <Download className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => onRemoveModel(m.id)}
+                          title="Modell bezárása"
+                          className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Opacity & Discipline Color Override */}
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => onToggleModelTint(m.id)}
+                        className={`px-2 py-1 rounded text-[11px] font-medium flex items-center gap-1.5 border transition-colors whitespace-nowrap shrink-0 ${
+                          m.useTintColor
+                            ? 'border-sky-500/40 bg-sky-500/10 text-sky-300'
+                            : 'border-white/10 bg-white/[0.03] text-slate-400 hover:text-slate-200'
+                        }`}
+                      >
+                        <Palette className="w-3 h-3" />
+                        <span>Szakági szín</span>
+                      </button>
+                      {m.useTintColor && (
+                        <input
+                          type="color"
+                          value={m.tintColor}
+                          onChange={(e) => onChangeModelTintColor(m.id, e.target.value)}
+                          className="w-6 h-6 rounded bg-transparent border-0 cursor-pointer shrink-0"
+                        />
+                      )}
+                      <div className="flex items-center gap-2 flex-1 min-w-0">
+                        <input
+                          type="range"
+                          min={0.1}
+                          max={1}
+                          step={0.05}
+                          value={m.opacity}
+                          onChange={(e) =>
+                            onModelOpacityChange(m.id, parseFloat(e.target.value))
+                          }
+                          className="w-full accent-sky-500 cursor-pointer"
+                          title="Átlátszóság"
+                        />
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400 w-9 text-right shrink-0">
+                          {Math.round(m.opacity * 100)}%
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. LAYERS & STOREYS TAB */}
+        {activeTab === 'layers' && (
+          <div className="space-y-5">
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-sky-400" />
+                  <span>IFC kategóriák (Rétegek)</span>
+                </h3>
+                <div className="flex items-center gap-2 text-[11px]">
+                  <button
+                    onClick={onShowAllTypes}
+                    className="text-sky-400 hover:text-sky-300 font-medium"
+                  >
+                    Mind be
+                  </button>
+                  <span className="text-slate-600">·</span>
+                  <button
+                    onClick={onHideAllTypes}
+                    className="text-slate-400 hover:text-slate-200 font-medium"
+                  >
+                    Mind ki
+                  </button>
+                </div>
+              </div>
+
+              {aggregatedTypes.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4">
+                  Nincs megjeleníthető IFC réteg.
+                </p>
+              ) : (
+                <div className="divide-y divide-white/[0.05]">
+                  {aggregatedTypes.map((layer) => (
+                    <div
+                      key={layer.ifcType}
+                      className="py-2 flex items-center justify-between gap-2"
+                    >
+                      <button
+                        onClick={() => onToggleTypeVisibility(layer.ifcType)}
+                        className="flex items-center gap-2.5 min-w-0 flex-1 text-left group"
+                      >
+                        <span
+                          className={`p-1 rounded transition-colors ${
+                            layer.visible
+                              ? 'text-sky-400 bg-sky-500/10'
+                              : 'text-slate-500 bg-white/[0.03]'
+                          }`}
+                        >
+                          {layer.visible ? (
+                            <Eye className="w-3.5 h-3.5" />
+                          ) : (
+                            <EyeOff className="w-3.5 h-3.5" />
+                          )}
+                        </span>
+                        <span
+                          className={`text-xs truncate ${
+                            layer.visible
+                              ? 'text-slate-200 group-hover:text-white'
+                              : 'text-slate-500 line-through'
+                          }`}
+                        >
+                          {layer.label}
+                        </span>
+                      </button>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400">
+                          {layer.count}
+                        </span>
+                        <button
+                          onClick={() => onIsolateType(layer.ifcType)}
+                          title="Csak ez a réteg"
+                          className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-white/[0.06] transition-colors"
+                        >
+                          <Focus className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {aggregatedStoreys.length > 0 && (
+              <div className="pt-3 border-t border-white/[0.08]">
+                <div className="flex items-center justify-between mb-2">
+                  <h3 className="text-xs font-semibold text-slate-200">
+                    Épületszintek
+                  </h3>
+                  <button
+                    onClick={onShowAllStoreys}
+                    className="text-[11px] text-sky-400 hover:text-sky-300 font-medium"
+                  >
+                    Összes szint
+                  </button>
+                </div>
+                <div className="divide-y divide-white/[0.05]">
+                  {aggregatedStoreys.map((st) => {
+                    const visible = !hiddenStoreys.has(st.name);
+                    return (
+                      <button
+                        key={st.name}
+                        onClick={() => onToggleStoreyVisibility(st.name)}
+                        className="w-full py-2 flex items-center justify-between gap-2 text-left group"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span
+                            className={`p-1 rounded ${
+                              visible
+                                ? 'text-sky-400 bg-sky-500/10'
+                                : 'text-slate-500 bg-white/[0.03]'
+                            }`}
+                          >
+                            {visible ? (
+                              <Eye className="w-3.5 h-3.5" />
+                            ) : (
+                              <EyeOff className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                          <span
+                            className={`text-xs truncate ${
+                              visible ? 'text-slate-200' : 'text-slate-500 line-through'
+                            }`}
+                          >
+                            {st.name}
+                          </span>
+                        </div>
+                        <span className="text-[11px] font-mono tabular-nums text-slate-400 shrink-0">
+                          {st.count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. CLASH DETECTION TAB */}
+        {activeTab === 'clash' && (
+          <div className="space-y-4">
+            <div className="space-y-3 pb-3 border-b border-white/[0.08]">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                  Vizsgált halmaz A
+                </label>
+                <select
+                  value={encodeFilterValue(clashTargetA)}
+                  onChange={(e) => onChangeClashTargetA(decodeFilterValue(e.target.value))}
+                  className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                >
+                  <option value="all">Minden látható elem</option>
+                  {models.map((m) => (
+                    <option key={m.id} value={`model:${m.id}`}>
+                      Modell: {m.fileName}
+                    </option>
+                  ))}
+                  {aggregatedTypes.map((t) => (
+                    <option key={t.ifcType} value={`layer:${t.ifcType}`}>
+                      Réteg: {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-medium text-slate-400 mb-1">
+                  Vizsgált halmaz B
+                </label>
+                <select
+                  value={encodeFilterValue(clashTargetB)}
+                  onChange={(e) => onChangeClashTargetB(decodeFilterValue(e.target.value))}
+                  className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
+                >
+                  <option value="all">Minden látható elem</option>
+                  {models.map((m) => (
+                    <option key={m.id} value={`model:${m.id}`}>
+                      Modell: {m.fileName}
+                    </option>
+                  ))}
+                  {aggregatedTypes.map((t) => (
+                    <option key={t.ifcType} value={`layer:${t.ifcType}`}>
+                      Réteg: {t.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex items-center justify-between gap-2">
+                <label className="text-xs text-slate-300">Tűrés / Védőtávolság</label>
+                <select
+                  value={clashToleranceMm}
+                  onChange={(e) => onChangeClashToleranceMm(Number(e.target.value))}
+                  className="bg-[#0E1116] border border-white/10 rounded-md px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
+                >
+                  <option value={0}>0 mm (Kemény ütközés)</option>
+                  <option value={15}>15 mm (Védőtáv)</option>
+                  <option value={30}>30 mm (Szerelési rés)</option>
+                  <option value={50}>50 mm (Szigetelési rés)</option>
+                </select>
+              </div>
+
+              <label className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-300">
+                <span>Csak a bekapcsolt fájlok/rétegek</span>
+                <input
+                  type="checkbox"
+                  checked={clashVisibleOnly}
+                  onChange={onToggleClashVisibleOnly}
+                  className="accent-sky-500 w-4 h-4"
+                />
+              </label>
+
+              <div className="flex items-center gap-2 pt-1">
+                <button
+                  onClick={onRunClashDetection}
+                  disabled={models.length === 0}
+                  className="flex-1 px-3 py-2 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                >
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  <span>Ütközésvizsgálat futtatása</span>
+                </button>
+                {clashes.length > 0 && (
+                  <button
+                    onClick={onClearClashes}
+                    title="Ütközések törlése"
+                    className="px-2.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 text-xs"
+                  >
+                    Törlés
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {clashes.length > 0 && (
+              <div className="flex items-center justify-between gap-2">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={isolateClashes}
+                    onChange={onToggleIsolateClashes}
+                    className="accent-sky-500 w-3.5 h-3.5"
+                  />
+                  <span>Csak ütközések kiemelése</span>
+                </label>
+                <button
+                  onClick={onExportClashesCsv}
+                  className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium whitespace-nowrap"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  <span>CSV export</span>
+                </button>
+              </div>
+            )}
+
+            {clashHasRun && clashes.length === 0 ? (
+              <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div className="text-xs text-emerald-200 leading-relaxed">
+                  Nem található geometria ütközés a kiválasztott fájlok és rétegek között.
+                </div>
+              </div>
+            ) : (
+              <div className="divide-y divide-white/[0.06]">
+                {clashes.map((c) => {
+                  const active = c.id === activeClashId;
+                  return (
+                    <div
+                      key={c.id}
+                      onClick={() => onSelectClash(c)}
+                      className={`py-2.5 px-2 -mx-2 rounded-lg cursor-pointer transition-colors space-y-1.5 ${
+                        active ? 'bg-red-500/12' : 'hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-slate-100 font-mono tabular-nums">
+                          #{c.index} ·{' '}
+                          {c.severity === 'hard'
+                            ? `Átfedés ${c.penetrationMm} mm`
+                            : `Védőtáv ${Math.abs(c.penetrationMm)} mm`}
+                        </span>
+                        <select
+                          value={c.status}
+                          onClick={(e) => e.stopPropagation()}
+                          onChange={(e) =>
+                            onChangeClashStatus(c.id, e.target.value as ClashStatus)
+                          }
+                          className="bg-[#0E1116] border border-white/10 rounded px-1.5 py-0.5 text-[11px] text-slate-300"
+                        >
+                          <option value="open">Nyitott</option>
+                          <option value="fix">Javítandó</option>
+                          <option value="approved">Jóváhagyva</option>
+                        </select>
+                      </div>
+                      <div className="text-xs text-red-300 truncate">
+                        A: {c.elementAName}
+                      </div>
+                      <div className="text-xs text-amber-300 truncate">
+                        B: {c.elementBName}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate">
+                        {c.modelAName} / {c.modelBName} · {c.storeyName}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 4. MEASUREMENTS TAB */}
+        {activeTab === 'measure' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
+              <span className="text-xs text-slate-300">Mértékegység</span>
+              <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/10">
+                {(['m', 'cm', 'mm'] as UnitSystem[]).map((u) => (
+                  <button
+                    key={u}
+                    onClick={() => onChangeUnitSystem(u)}
+                    className={`px-2.5 py-1 text-xs font-mono rounded-md transition-colors ${
+                      unitSystem === u
+                        ? 'bg-sky-500 text-slate-950 font-semibold'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {measurements.length === 0 ? (
+              <div className="py-8 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
+                <Ruler className="w-7 h-7 text-slate-500 mx-auto" />
+                <div className="text-xs font-medium text-slate-300">
+                  Még nincs rögzített mérés
+                </div>
+                <p className="text-xs text-slate-400 leading-relaxed">
+                  Válaszd a lenti eszköztáron a Mérés (M) eszközt, majd kattints két pontra a 3D modellen.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <div className="flex justify-end">
+                  <button
+                    onClick={onClearMeasurements}
+                    className="text-xs text-red-400 hover:text-red-300 font-medium"
+                  >
+                    Összes mérés törlése
+                  </button>
+                </div>
+                <div className="divide-y divide-white/[0.06]">
+                  {measurements.map((m, i) => (
+                    <div
+                      key={m.id}
+                      onClick={() => onFocusMeasurement(m)}
+                      className="py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/[0.04] cursor-pointer flex items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-sky-300 font-mono tabular-nums">
+                          M-{i + 1} · {formatDistance(m.distance, unitSystem)}
+                        </div>
+                        <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
+                          ΔX {formatDistance(m.dx, unitSystem)} · ΔY{' '}
+                          {formatDistance(m.dy, unitSystem)} · ΔZ{' '}
+                          {formatDistance(m.dz, unitSystem)}
+                        </div>
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDeleteMeasurement(m.id);
+                        }}
+                        title="Mérés törlése"
+                        className="p-1.5 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 5. ELEMENT PROPERTIES TAB */}
+        {activeTab === 'properties' && (
+          <div className="space-y-4">
+            {!selectedElement ? (
+              <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
+                <SlidersHorizontal className="w-7 h-7 text-slate-500 mx-auto" />
+                <div className="text-xs font-medium text-slate-300">
+                  Nincs kijelölt elem
+                </div>
+                <p className="text-xs text-slate-400">
+                  Kattints bármelyik építőelemre a 3D nézetben a BIM tulajdonságok megtekintéséhez.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.08]">
+                  <div className="min-w-0">
+                    <div className="text-sm font-semibold text-white break-words">
+                      {selectedElement.name}
+                    </div>
+                    <div className="text-xs text-sky-400 mt-0.5">
+                      {getIfcCategoryLabel(selectedElement.ifcType)}
+                    </div>
+                  </div>
+                  <button
+                    onClick={onFocusSelectedElement}
+                    title="Ráközelítés az elemre"
+                    className="px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 flex items-center gap-1 shrink-0"
+                  >
+                    <Crosshair className="w-3.5 h-3.5" />
+                    <span>Fókusz</span>
+                  </button>
+                </div>
+
+                <div className="space-y-2 text-xs">
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">Szint</span>
+                    <span className="text-slate-200 text-right">{selectedElement.storeyName}</span>
+                  </div>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-slate-400">ExpressID</span>
+                    <span className="font-mono tabular-nums text-slate-200">
+                      #{selectedElement.expressID}
+                    </span>
+                  </div>
+                  {selectedElement.globalId && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">GlobalId</span>
+                      <span className="font-mono text-[11px] text-slate-300 truncate max-w-[190px]">
+                        {selectedElement.globalId}
+                      </span>
+                    </div>
+                  )}
+                  {selectedDims && (
+                    <div className="flex justify-between gap-2">
+                      <span className="text-slate-400">Befoglaló méret</span>
+                      <span className="font-mono tabular-nums text-slate-200">
+                        {formatDistance(selectedDims.x, unitSystem)} ×{' '}
+                        {formatDistance(selectedDims.z, unitSystem)} ×{' '}
+                        {formatDistance(selectedDims.y, unitSystem)}
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                {selectedElement.propertySets.map((pset, i) => (
+                  <div key={i} className="pt-3 border-t border-white/[0.08] space-y-2">
+                    <div className="text-xs font-semibold text-slate-200">{pset.name}</div>
+                    <div className="space-y-1.5">
+                      {pset.properties.map((p, j) => (
+                        <div key={j} className="flex justify-between gap-2 text-xs">
+                          <span className="text-slate-400 truncate">{p.name}</span>
+                          <span className="text-slate-200 font-mono tabular-nums text-right">
+                            {p.value}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </aside>
+  );
+};

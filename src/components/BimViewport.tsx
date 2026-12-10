@@ -1,0 +1,1731 @@
+import React, { useEffect, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import {
+  ActiveTool,
+  CameraPreset,
+  ClashRecord,
+  IfcElementRecord,
+  LoadedIfcModel,
+  MeasurementRecord,
+  ModelBatchEntry,
+  NavMode,
+  SectionPlanesState,
+  UnitSystem,
+} from '../types/bim';
+
+export interface CameraCommand {
+  type: CameraPreset | 'focus-box' | 'focus-point';
+  box?: THREE.Box3;
+  point?: [number, number, number];
+  seq: number;
+}
+
+interface BimViewportProps {
+  models: LoadedIfcModel[];
+  hiddenTypes: Set<string>;
+  hiddenStoreys: Set<string>;
+  navMode: NavMode;
+  activeTool: ActiveTool;
+  walkSpeed: number;
+  unitSystem: UnitSystem;
+  bgColor: string;
+  showGrid: boolean;
+  showEdges: boolean;
+  xrayMode: boolean;
+  sectionEnabled: boolean;
+  sectionPlanes: SectionPlanesState;
+  selectedElementId: string | null;
+  clashes: ClashRecord[];
+  activeClashId: string | null;
+  isolateClashes: boolean;
+  cameraCommand: CameraCommand | null;
+  measurements: MeasurementRecord[];
+  onSelectElement: (element: IfcElementRecord | null) => void;
+  onAddMeasurement: (m: Omit<MeasurementRecord, 'id' | 'label'>) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onWalkSpeedChange?: (speed: number) => void;
+}
+
+interface ProjectedLabel {
+  id: string;
+  x: number;
+  y: number;
+  text: string;
+  subtext?: string;
+  isPreview?: boolean;
+}
+
+const _vecA = new THREE.Vector3();
+const _vecB = new THREE.Vector3();
+const _forward = new THREE.Vector3();
+const _right = new THREE.Vector3();
+const _move = new THREE.Vector3();
+const _up = new THREE.Vector3(0, 1, 0);
+const _instMat = new THREE.Matrix4();
+const _tmpColor = new THREE.Color();
+const _hsl = { h: 0, s: 0, l: 0 };
+
+export function formatDistance(meters: number, unit: UnitSystem): string {
+  if (unit === 'mm') return `${Math.round(meters * 1000)} mm`;
+  if (unit === 'cm') return `${(meters * 100).toFixed(1)} cm`;
+  return `${meters.toFixed(3)} m`;
+}
+
+export const BimViewport: React.FC<BimViewportProps> = ({
+  models,
+  hiddenTypes,
+  hiddenStoreys,
+  navMode,
+  activeTool,
+  walkSpeed,
+  unitSystem,
+  bgColor,
+  showGrid,
+  showEdges,
+  xrayMode,
+  sectionEnabled,
+  sectionPlanes,
+  selectedElementId,
+  clashes,
+  activeClashId,
+  isolateClashes,
+  cameraCommand,
+  measurements,
+  onSelectElement,
+  onAddMeasurement,
+  onPointerLockChange,
+  onWalkSpeedChange,
+}) => {
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [contextLost, setContextLost] = useState(false);
+  const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [snapKind, setSnapKind] = useState<'none' | 'surface' | 'vertex'>('none');
+
+  const stateRef = useRef({
+    models,
+    hiddenTypes,
+    hiddenStoreys,
+    navMode,
+    activeTool,
+    walkSpeed,
+    unitSystem,
+    bgColor,
+    showEdges,
+    xrayMode,
+    sectionEnabled,
+    sectionPlanes,
+    selectedElementId,
+    clashes,
+    activeClashId,
+    isolateClashes,
+    measurements,
+    onSelectElement,
+    onAddMeasurement,
+    onPointerLockChange,
+    onWalkSpeedChange,
+  });
+  stateRef.current = {
+    models,
+    hiddenTypes,
+    hiddenStoreys,
+    navMode,
+    activeTool,
+    walkSpeed,
+    unitSystem,
+    bgColor,
+    showEdges,
+    xrayMode,
+    sectionEnabled,
+    sectionPlanes,
+    selectedElementId,
+    clashes,
+    activeClashId,
+    isolateClashes,
+    measurements,
+    onSelectElement,
+    onAddMeasurement,
+    onPointerLockChange,
+    onWalkSpeedChange,
+  };
+
+  const sceneRefs = useRef<{
+    scene: THREE.Scene;
+    camera: THREE.PerspectiveCamera;
+    renderer: THREE.WebGLRenderer;
+    controls: OrbitControls;
+    modelsGroup: THREE.Group;
+    edgeGroup: THREE.Group;
+    selectionGroup: THREE.Group;
+    clashGroup: THREE.Group;
+    measureGroup: THREE.Group;
+    grid: THREE.GridHelper;
+    clipPlanes: { y: THREE.Plane; x: THREE.Plane; z: THREE.Plane };
+    activeClipPlanes: THREE.Plane[];
+    snapMarker: THREE.Mesh;
+    pendingMarker: THREE.Mesh;
+    previewLine: THREE.Line;
+    pendingPoint: THREE.Vector3 | null;
+    hoverPoint: THREE.Vector3 | null;
+    transition: {
+      active: boolean;
+      targetPos: THREE.Vector3;
+      targetLook: THREE.Vector3;
+    };
+    walkYaw: number;
+    walkPitch: number;
+    edgeMat: THREE.LineBasicMaterial;
+    edgeGeomCache: WeakMap<THREE.BufferGeometry, Float32Array>;
+    requestRender: () => void;
+    applyCameraCommand: (cmd: Omit<CameraCommand, 'seq'>) => void;
+    syncSceneScale: () => void;
+  } | null>(null);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    const isSoftwareGl = (() => {
+      try {
+        const gl = document.createElement('canvas').getContext('webgl2');
+        if (!gl) return true;
+        const ext = gl.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+        const gpu = String(gl.getParameter(param));
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return false;
+      }
+    })();
+
+    const width = container.clientWidth || 1280;
+    const height = container.clientHeight || 720;
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: !isSoftwareGl,
+      powerPreference: 'high-performance',
+    });
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
+    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(width, height);
+    renderer.shadowMap.enabled = false;
+    renderer.localClippingEnabled = false;
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.appendChild(renderer.domElement);
+
+    const onContextLost = (e: Event) => {
+      e.preventDefault();
+      setContextLost(true);
+    };
+    const onContextRestored = () => {
+      setContextLost(false);
+    };
+    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
+    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(stateRef.current.bgColor);
+
+    // Bright neutral studio environment for clear metallic/grey BIM readability
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    const envTex = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = envTex;
+    scene.environmentIntensity = 0.7;
+    pmremGenerator.dispose();
+
+    const camera = new THREE.PerspectiveCamera(50, width / height, 0.15, 8000);
+    camera.position.set(22, 16, 24);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = !isSoftwareGl;
+    controls.dampingFactor = 0.085;
+    controls.screenSpacePanning = true;
+    controls.zoomToCursor = true;
+    controls.zoomSpeed = 1.35;
+    controls.panSpeed = 1.15;
+    controls.rotateSpeed = 0.9;
+    controls.minDistance = 0.15;
+    controls.maxDistance = 4000;
+    controls.target.set(0, 2.5, 0);
+    controls.update();
+
+    // Balanced 3-Point Architectural Lighting (eliminates dark black faces on grey MEP/steel)
+    const hemiLight = new THREE.HemisphereLight(0xf8fafc, 0x64748b, 1.18);
+    scene.add(hemiLight);
+
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.45);
+    keyLight.position.set(45, 70, 38);
+    scene.add(keyLight);
+
+    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 0.85);
+    fillLight.position.set(-40, 30, -36);
+    scene.add(fillLight);
+
+    // Unit-scaled grid (resized dynamically to fit any site footprint)
+    const grid = new THREE.GridHelper(1, 50, 0x64748b, 0x334155);
+    grid.scale.set(100, 1, 100);
+    grid.position.y = -0.02;
+    const gridMat = grid.material as THREE.LineBasicMaterial;
+    gridMat.transparent = true;
+    gridMat.opacity = 0.45;
+    scene.add(grid);
+
+    const modelsGroup = new THREE.Group();
+    scene.add(modelsGroup);
+
+    const edgeGroup = new THREE.Group();
+    scene.add(edgeGroup);
+
+    const selectionGroup = new THREE.Group();
+    scene.add(selectionGroup);
+
+    const clashGroup = new THREE.Group();
+    scene.add(clashGroup);
+
+    const measureGroup = new THREE.Group();
+    scene.add(measureGroup);
+
+    const clipPlanes = {
+      y: new THREE.Plane(new THREE.Vector3(0, -1, 0), 10),
+      x: new THREE.Plane(new THREE.Vector3(-1, 0, 0), 10),
+      z: new THREE.Plane(new THREE.Vector3(0, 0, -1), 10),
+    };
+
+    // Measurement interactive helpers
+    const snapMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.11, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false })
+    );
+    snapMarker.renderOrder = 999;
+    snapMarker.visible = false;
+    scene.add(snapMarker);
+
+    const pendingMarker = new THREE.Mesh(
+      new THREE.SphereGeometry(0.12, 16, 16),
+      new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+    );
+    pendingMarker.renderOrder = 999;
+    pendingMarker.visible = false;
+    scene.add(pendingMarker);
+
+    const previewGeom = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(),
+      new THREE.Vector3(),
+    ]);
+    const previewMat = new THREE.LineDashedMaterial({
+      color: 0x38bdf8,
+      dashSize: 0.25,
+      gapSize: 0.14,
+      depthTest: false,
+    });
+    const previewLine = new THREE.Line(previewGeom, previewMat);
+    previewLine.renderOrder = 998;
+    previewLine.visible = false;
+    scene.add(previewLine);
+
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: 0x475569,
+      transparent: true,
+      opacity: 0.42,
+    });
+
+    const transition = {
+      active: false,
+      targetPos: camera.position.clone(),
+      targetLook: controls.target.clone(),
+    };
+
+    const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+
+    let frameId = 0;
+    let renderBusy = false;
+    let renderDirty = false;
+    let disposed = false;
+
+    const keys = new Set<string>();
+    const raycaster = new THREE.Raycaster();
+    const pointerNdc = new THREE.Vector2();
+    let pointerDownPos = { x: 0, y: 0 };
+    let pointerDownTime = 0;
+    let isLooking = false;
+    let lastLookPos = { x: 0, y: 0 };
+    let lastHoverTime = 0;
+    let lastMiddleClickTime = 0;
+    let lastRightTapTime = 0;
+    let lastTouchTwoFingerTapTime = 0;
+    let twoFingerTouch: {
+      time: number;
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      moved: boolean;
+    } | null = null;
+    const activeTouchPointers = new Set<number>();
+    let suppressTouchSelect = false;
+
+    function computeVisibleSceneBox(): THREE.Box3 {
+      const s = stateRef.current;
+      const box = new THREE.Box3();
+      const hasLayerFilter = s.hiddenTypes.size > 0 || s.hiddenStoreys.size > 0;
+      for (const m of s.models) {
+        if (!m.visible) continue;
+        if (!hasLayerFilter && !m.worldBox.isEmpty()) {
+          box.union(m.worldBox);
+        } else {
+          for (const el of m.elements.values()) {
+            if (
+              s.hiddenTypes.has(el.ifcType) ||
+              s.hiddenStoreys.has(el.storeyName) ||
+              el.worldBox.isEmpty()
+            ) {
+              continue;
+            }
+            box.union(el.worldBox);
+          }
+        }
+      }
+      if (box.isEmpty()) {
+        box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 8, 10));
+      }
+      return box;
+    }
+
+    function syncSceneScale() {
+      const box = computeVisibleSceneBox();
+      const size = new THREE.Vector3();
+      const center = new THREE.Vector3();
+      box.getSize(size);
+      box.getCenter(center);
+
+      const extent = Math.max(size.length(), 20);
+      const nextNear = Math.max(0.08, Math.min(0.45, extent / 3000));
+      const nextFar = Math.max(5000, extent * 25);
+      if (
+        Math.abs(camera.near - nextNear) > 0.05 ||
+        Math.abs(camera.far - nextFar) > 500
+      ) {
+        camera.near = nextNear;
+        camera.far = nextFar;
+        camera.updateProjectionMatrix();
+      }
+      controls.minDistance = Math.max(0.08, extent * 0.0005);
+      controls.maxDistance = Math.max(1500, extent * 10);
+
+      const horiz = Math.max(size.x, size.z, 30);
+      const gridSize = Math.ceil((horiz * 1.8) / 20) * 20;
+      grid.scale.set(gridSize, 1, gridSize);
+      grid.position.set(center.x, box.min.y - 0.03, center.z);
+    }
+
+    function afterDraw(cb: () => void) {
+      const gl = renderer.getContext() as WebGL2RenderingContext;
+      if (!gl || typeof gl.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      gl.flush();
+      const poll = () => {
+        if (disposed) {
+          if (sync) gl.deleteSync(sync);
+          return;
+        }
+        const state = sync && gl.getSyncParameter(sync, gl.SYNC_STATUS);
+        if (state === gl.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) gl.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function updateProjectedLabels() {
+      const s = stateRef.current;
+      const ref = sceneRefs.current;
+      const el = containerRef.current;
+      if (!ref || !el) return;
+      const w = el.clientWidth || 1;
+      const h = el.clientHeight || 1;
+      const next: ProjectedLabel[] = [];
+
+      const projectPoint = (pt: THREE.Vector3) => {
+        const v = pt.clone().project(camera);
+        if (v.z > 1 || v.z < -1) return null;
+        return {
+          x: ((v.x + 1) / 2) * w,
+          y: (-(v.y - 1) / 2) * h,
+        };
+      };
+
+      for (const m of s.measurements) {
+        const mid = new THREE.Vector3(
+          (m.p1[0] + m.p2[0]) / 2,
+          (m.p1[1] + m.p2[1]) / 2,
+          (m.p1[2] + m.p2[2]) / 2
+        );
+        const pos = projectPoint(mid);
+        if (pos) {
+          next.push({
+            id: m.id,
+            x: pos.x,
+            y: pos.y,
+            text: formatDistance(m.distance, s.unitSystem),
+            subtext: `ΔX ${formatDistance(m.dx, s.unitSystem)} · ΔY ${formatDistance(m.dy, s.unitSystem)} · ΔZ ${formatDistance(m.dz, s.unitSystem)}`,
+          });
+        }
+      }
+
+      if (ref.pendingPoint && ref.hoverPoint && s.activeTool === 'measure') {
+        const mid = ref.pendingPoint.clone().lerp(ref.hoverPoint, 0.5);
+        const pos = projectPoint(mid);
+        if (pos) {
+          const d = ref.pendingPoint.distanceTo(ref.hoverPoint);
+          next.push({
+            id: 'preview',
+            x: pos.x,
+            y: pos.y,
+            text: formatDistance(d, s.unitSystem),
+            isPreview: true,
+          });
+        }
+      }
+
+      setProjectedLabels(next);
+    }
+
+    let lastLabelSync = 0;
+    function requestRender() {
+      if (disposed) return;
+      if (renderBusy) {
+        renderDirty = true;
+        return;
+      }
+      renderBusy = true;
+      frameId = requestAnimationFrame(() => {
+        if (disposed) return;
+        renderDirty = false;
+        if (stateRef.current.navMode === 'orbit') {
+          controls.update();
+        }
+        renderer.render(scene, camera);
+
+        const now = performance.now();
+        if (now - lastLabelSync > 45) {
+          lastLabelSync = now;
+          updateProjectedLabels();
+        }
+
+        const done = () => {
+          renderBusy = false;
+          if (renderDirty) requestRender();
+        };
+        if (isSoftwareGl) afterDraw(done);
+        else done();
+      });
+    }
+
+    let activeLoopId = 0;
+    let lastTime = performance.now();
+
+    const stepMotion = () => {
+      if (disposed) return;
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      let needsMore = false;
+      const s = stateRef.current;
+      const ref = sceneRefs.current;
+
+      const hasMoveKey =
+        keys.has('KeyW') ||
+        keys.has('KeyS') ||
+        keys.has('KeyA') ||
+        keys.has('KeyD') ||
+        keys.has('KeyQ') ||
+        keys.has('KeyE') ||
+        keys.has('Space') ||
+        keys.has('KeyC') ||
+        keys.has('ArrowUp') ||
+        keys.has('ArrowDown') ||
+        keys.has('ArrowLeft') ||
+        keys.has('ArrowRight');
+
+      if (hasMoveKey && ref) {
+        transition.active = false;
+        needsMore = true;
+
+        const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3.2 : 1.0;
+        const speed = s.walkSpeed * boost * dt;
+
+        camera.getWorldDirection(_forward);
+        if (s.navMode === 'orbit') {
+          _forward.y = 0;
+          if (_forward.lengthSq() > 1e-6) _forward.normalize();
+          else _forward.set(0, 0, -1);
+        }
+        _right.crossVectors(_forward, _up).normalize();
+
+        _move.set(0, 0, 0);
+        if (keys.has('KeyW') || keys.has('ArrowUp')) _move.add(_forward);
+        if (keys.has('KeyS') || keys.has('ArrowDown')) _move.sub(_forward);
+        if (keys.has('KeyD') || keys.has('ArrowRight')) _move.add(_right);
+        if (keys.has('KeyA') || keys.has('ArrowLeft')) _move.sub(_right);
+        if (keys.has('KeyE') || keys.has('Space')) _move.y += 1;
+        if (keys.has('KeyQ') || keys.has('KeyC')) _move.y -= 1;
+
+        if (_move.lengthSq() > 0) {
+          _move.normalize().multiplyScalar(speed);
+          camera.position.add(_move);
+          if (s.navMode === 'orbit') {
+            controls.target.add(_move);
+          }
+        }
+        requestRender();
+      }
+
+      if (transition.active) {
+        needsMore = true;
+        const lambda = isSoftwareGl ? 18 : 9.5;
+        camera.position.x = THREE.MathUtils.damp(
+          camera.position.x,
+          transition.targetPos.x,
+          lambda,
+          dt
+        );
+        camera.position.y = THREE.MathUtils.damp(
+          camera.position.y,
+          transition.targetPos.y,
+          lambda,
+          dt
+        );
+        camera.position.z = THREE.MathUtils.damp(
+          camera.position.z,
+          transition.targetPos.z,
+          lambda,
+          dt
+        );
+
+        controls.target.x = THREE.MathUtils.damp(
+          controls.target.x,
+          transition.targetLook.x,
+          lambda,
+          dt
+        );
+        controls.target.y = THREE.MathUtils.damp(
+          controls.target.y,
+          transition.targetLook.y,
+          lambda,
+          dt
+        );
+        controls.target.z = THREE.MathUtils.damp(
+          controls.target.z,
+          transition.targetLook.z,
+          lambda,
+          dt
+        );
+
+        if (s.navMode === 'walk' && ref) {
+          camera.lookAt(controls.target);
+          const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+          ref.walkYaw = e.y;
+          ref.walkPitch = e.x;
+        }
+
+        const eps = Math.max(0.03, transition.targetPos.distanceTo(transition.targetLook) * 0.002);
+        if (
+          camera.position.distanceTo(transition.targetPos) < eps &&
+          controls.target.distanceTo(transition.targetLook) < eps
+        ) {
+          camera.position.copy(transition.targetPos);
+          controls.target.copy(transition.targetLook);
+          transition.active = false;
+        }
+        requestRender();
+      }
+
+      if (needsMore) {
+        activeLoopId = requestAnimationFrame(stepMotion);
+      } else {
+        activeLoopId = 0;
+      }
+    };
+
+    const ensureMotionLoop = () => {
+      if (!activeLoopId) {
+        lastTime = performance.now();
+        activeLoopId = requestAnimationFrame(stepMotion);
+      }
+    };
+
+    const applyCameraCommand = (cmd: Omit<CameraCommand, 'seq'>) => {
+      syncSceneScale();
+      const center = new THREE.Vector3();
+      const size = new THREE.Vector3();
+
+      if (cmd.type === 'focus-box' && cmd.box) {
+        cmd.box.getCenter(center);
+        cmd.box.getSize(size);
+        const radius = Math.max(size.length() * 0.5, 1.5);
+        const fovRad = THREE.MathUtils.degToRad(camera.fov);
+        const fitV = radius / Math.sin(fovRad / 2);
+        const fitH = fitV / Math.max(camera.aspect, 0.5);
+        const dist = Math.max(fitV, fitH) * 1.15;
+        transition.targetLook.copy(center);
+        transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+        transition.active = true;
+      } else if (cmd.type === 'focus-point' && cmd.point) {
+        center.set(...cmd.point);
+        transition.targetLook.copy(center);
+        transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4));
+        transition.active = true;
+      } else {
+        const sceneBox = computeVisibleSceneBox();
+        sceneBox.getCenter(center);
+        sceneBox.getSize(size);
+        const radius = Math.max(size.length() * 0.5, 2.5);
+        const fovRad = THREE.MathUtils.degToRad(camera.fov);
+        const fitV = radius / Math.sin(fovRad / 2);
+        const fitH = fitV / Math.max(camera.aspect, 0.5);
+        const dist = Math.max(fitV, fitH) * 1.06;
+
+        transition.targetLook.copy(center);
+        switch (cmd.type) {
+          case 'top':
+            transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
+            break;
+          case 'front':
+            transition.targetPos.set(center.x, center.y + size.y * 0.12, center.z + dist * 1.02);
+            break;
+          case 'right':
+            transition.targetPos.set(center.x + dist * 1.02, center.y + size.y * 0.12, center.z);
+            break;
+          case 'iso':
+          case 'fit':
+          default: {
+            const k = dist / Math.sqrt(0.75 * 0.75 + 0.52 * 0.52 + 0.75 * 0.75);
+            transition.targetPos.set(
+              center.x + 0.75 * k,
+              center.y + 0.52 * k,
+              center.z + 0.75 * k
+            );
+            break;
+          }
+        }
+        transition.active = true;
+      }
+
+      ensureMotionLoop();
+    };
+
+    sceneRefs.current = {
+      scene,
+      camera,
+      renderer,
+      controls,
+      modelsGroup,
+      edgeGroup,
+      selectionGroup,
+      clashGroup,
+      measureGroup,
+      grid,
+      clipPlanes,
+      activeClipPlanes: [],
+      snapMarker,
+      pendingMarker,
+      previewLine,
+      pendingPoint: null,
+      hoverPoint: null,
+      transition,
+      walkYaw: euler.y,
+      walkPitch: euler.x,
+      edgeMat,
+      edgeGeomCache: new WeakMap(),
+      requestRender,
+      applyCameraCommand,
+      syncSceneScale,
+    };
+
+    if (!isSoftwareGl) {
+      renderer.compile(scene, camera);
+    }
+
+    controls.addEventListener('change', () => {
+      requestRender();
+    });
+    controls.addEventListener('start', () => {
+      transition.active = false;
+    });
+
+    const isTextInputFocused = () => {
+      const el = document.activeElement;
+      if (!el) return false;
+      const tag = el.tagName.toLowerCase();
+      return tag === 'input' || tag === 'textarea' || tag === 'select';
+    };
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTextInputFocused()) return;
+      if (e.code === 'Escape') {
+        const ref = sceneRefs.current;
+        if (ref && ref.pendingPoint) {
+          ref.pendingPoint = null;
+          ref.pendingMarker.visible = false;
+          ref.previewLine.visible = false;
+          requestRender();
+          updateProjectedLabels();
+        }
+        if (document.pointerLockElement) {
+          document.exitPointerLock();
+        }
+        return;
+      }
+      if (e.code === 'KeyL' && stateRef.current.navMode === 'walk') {
+        if (document.pointerLockElement === renderer.domElement) {
+          document.exitPointerLock?.();
+        } else {
+          renderer.domElement.requestPointerLock?.();
+        }
+        return;
+      }
+      if (
+        e.code === 'Space' &&
+        (stateRef.current.navMode === 'walk' || keys.has('KeyW'))
+      ) {
+        e.preventDefault();
+      }
+      keys.add(e.code);
+      ensureMotionLoop();
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      keys.delete(e.code);
+    };
+
+    const onBlur = () => {
+      keys.clear();
+      isLooking = false;
+      activeTouchPointers.clear();
+      suppressTouchSelect = false;
+    };
+
+    const raycastWithSnap = (
+      clientX: number,
+      clientY: number,
+      enableVertexSnap: boolean
+    ): {
+      hit: THREE.Intersection;
+      element: IfcElementRecord | null;
+      point: THREE.Vector3;
+      snapped: boolean;
+    } | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+
+      const batchLookup = new Map<THREE.Object3D, { model: LoadedIfcModel; entry: ModelBatchEntry }>();
+      const batchMeshes: THREE.Object3D[] = [];
+      for (const m of stateRef.current.models) {
+        if (!m.visible) continue;
+        for (const entry of m.batches) {
+          batchMeshes.push(entry.mesh);
+          batchLookup.set(entry.mesh, { model: m, entry });
+        }
+      }
+
+      if (batchMeshes.length === 0) return null;
+      const hits = raycaster.intersectObjects(batchMeshes, false);
+      if (hits.length === 0) return null;
+
+      let hit = hits[0];
+      const refForClip = sceneRefs.current;
+      if (stateRef.current.sectionEnabled && refForClip && refForClip.activeClipPlanes.length > 0) {
+        const valid = hits.find((h) =>
+          refForClip.activeClipPlanes.every((p) => p.distanceToPoint(h.point) >= -0.01)
+        );
+        if (!valid) return null;
+        hit = valid;
+      }
+
+      let foundElement: IfcElementRecord | null = null;
+      const meta = batchLookup.get(hit.object);
+      if (meta && typeof hit.batchId === 'number') {
+        const expressID = meta.entry.instanceToExpressId.get(hit.batchId);
+        if (expressID !== undefined) {
+          foundElement = meta.model.elements.get(expressID) ?? null;
+        }
+      }
+
+      const pt = hit.point.clone();
+      let snapped = false;
+
+      if (enableVertexSnap && hit.face && hit.object instanceof THREE.Mesh) {
+        const geom = hit.object.geometry;
+        const posAttr = geom.getAttribute('position');
+        if (posAttr) {
+          if (hit.object instanceof THREE.BatchedMesh && typeof hit.batchId === 'number') {
+            hit.object.getMatrixAt(hit.batchId, _instMat);
+            _instMat.premultiply(hit.object.matrixWorld);
+          } else {
+            _instMat.copy(hit.object.matrixWorld);
+          }
+
+          const camDist = camera.position.distanceTo(hit.point);
+          let bestDist = THREE.MathUtils.clamp(camDist * 0.015, 0.12, 0.8);
+          const idx = [hit.face.a, hit.face.b, hit.face.c];
+          for (const vi of idx) {
+            _vecA.fromBufferAttribute(posAttr, vi).applyMatrix4(_instMat);
+            const d = _vecA.distanceTo(hit.point);
+            if (d < bestDist) {
+              bestDist = d;
+              pt.copy(_vecA);
+              snapped = true;
+            }
+          }
+        }
+      }
+
+      return { hit, element: foundElement, point: pt, snapped };
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      pointerDownTime = performance.now();
+      if (e.pointerType === 'touch') {
+        activeTouchPointers.add(e.pointerId);
+        if (activeTouchPointers.size >= 2) {
+          suppressTouchSelect = true;
+        }
+      }
+      if (stateRef.current.navMode === 'walk' && !document.pointerLockElement && e.button === 0) {
+        isLooking = true;
+        lastLookPos = { x: e.clientX, y: e.clientY };
+      }
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const s = stateRef.current;
+      const ref = sceneRefs.current;
+      if (!ref) return;
+
+      if (s.navMode === 'walk') {
+        let dx = 0;
+        let dy = 0;
+        if (document.pointerLockElement === renderer.domElement) {
+          dx = e.movementX;
+          dy = e.movementY;
+        } else if (isLooking) {
+          dx = e.clientX - lastLookPos.x;
+          dy = e.clientY - lastLookPos.y;
+          lastLookPos = { x: e.clientX, y: e.clientY };
+        }
+        if (dx !== 0 || dy !== 0) {
+          const sens = 0.0026;
+          ref.walkYaw -= dx * sens;
+          ref.walkPitch = THREE.MathUtils.clamp(
+            ref.walkPitch - dy * sens,
+            -Math.PI / 2 + 0.05,
+            Math.PI / 2 - 0.05
+          );
+          camera.quaternion.setFromEuler(
+            new THREE.Euler(ref.walkPitch, ref.walkYaw, 0, 'YXZ')
+          );
+          requestRender();
+        }
+      }
+
+      if (s.activeTool === 'measure' && !isLooking) {
+        const now = performance.now();
+        if (now - lastHoverTime < 45) return;
+        lastHoverTime = now;
+
+        const res = raycastWithSnap(e.clientX, e.clientY, true);
+        if (res) {
+          ref.hoverPoint = res.point;
+          ref.snapMarker.position.copy(res.point);
+          ref.snapMarker.visible = true;
+          (ref.snapMarker.material as THREE.MeshBasicMaterial).color.setHex(
+            res.snapped ? 0x22d3ee : 0xf8fafc
+          );
+          setSnapKind(res.snapped ? 'vertex' : 'surface');
+
+          if (ref.pendingPoint) {
+            const arr = ref.previewLine.geometry.getAttribute(
+              'position'
+            ) as THREE.BufferAttribute;
+            arr.setXYZ(0, ref.pendingPoint.x, ref.pendingPoint.y, ref.pendingPoint.z);
+            arr.setXYZ(1, res.point.x, res.point.y, res.point.z);
+            arr.needsUpdate = true;
+            ref.previewLine.computeLineDistances();
+            ref.previewLine.visible = true;
+          }
+        } else {
+          ref.hoverPoint = null;
+          ref.snapMarker.visible = false;
+          ref.previewLine.visible = false;
+          setSnapKind('none');
+        }
+        requestRender();
+        updateProjectedLabels();
+      } else if (ref.snapMarker.visible) {
+        ref.snapMarker.visible = false;
+        setSnapKind('none');
+        requestRender();
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      isLooking = false;
+      let skipTouchAction = false;
+      if (e.pointerType === 'touch') {
+        activeTouchPointers.delete(e.pointerId);
+        skipTouchAction = suppressTouchSelect;
+        if (activeTouchPointers.size === 0) {
+          suppressTouchSelect = false;
+        }
+      }
+      if (skipTouchAction) return;
+      if (e.target !== renderer.domElement) return;
+      const distMoved = Math.hypot(
+        e.clientX - pointerDownPos.x,
+        e.clientY - pointerDownPos.y
+      );
+      if (distMoved > 6) return;
+
+      const s = stateRef.current;
+      const ref = sceneRefs.current;
+      if (!ref) return;
+
+      // Double middle-click (dupla görgőkattintás -> Zoom Extents)
+      if (e.button === 1) {
+        const now = performance.now();
+        if (now - lastMiddleClickTime < 420) {
+          lastMiddleClickTime = 0;
+          applyCameraCommand({ type: 'fit' });
+        } else {
+          lastMiddleClickTime = now;
+        }
+        return;
+      }
+
+      if (e.button === 2 && s.activeTool === 'measure' && ref.pendingPoint) {
+        ref.pendingPoint = null;
+        ref.pendingMarker.visible = false;
+        ref.previewLine.visible = false;
+        requestRender();
+        updateProjectedLabels();
+        return;
+      }
+
+      // Touchpad double two-finger tap (browsers emit button === 2 on two-finger touchpad tap)
+      if (e.button === 2) {
+        const now = performance.now();
+        if (now - pointerDownTime < 350) {
+          if (now - lastRightTapTime < 450) {
+            lastRightTapTime = 0;
+            applyCameraCommand({ type: 'fit' });
+          } else {
+            lastRightTapTime = now;
+          }
+        }
+        return;
+      }
+
+      if (e.button !== 0) return;
+
+      if (s.activeTool === 'measure') {
+        const res = raycastWithSnap(e.clientX, e.clientY, true);
+        if (!res) return;
+
+        if (!ref.pendingPoint) {
+          ref.pendingPoint = res.point.clone();
+          ref.pendingMarker.position.copy(res.point);
+          ref.pendingMarker.visible = true;
+          requestRender();
+        } else {
+          const p1 = ref.pendingPoint.clone();
+          const p2 = res.point.clone();
+          const distance = p1.distanceTo(p2);
+          if (distance > 0.001) {
+            s.onAddMeasurement({
+              p1: [p1.x, p1.y, p1.z],
+              p2: [p2.x, p2.y, p2.z],
+              distance,
+              dx: Math.abs(p2.x - p1.x),
+              dy: Math.abs(p2.y - p1.y),
+              dz: Math.abs(p2.z - p1.z),
+            });
+          }
+          ref.pendingPoint = null;
+          ref.pendingMarker.visible = false;
+          ref.previewLine.visible = false;
+          requestRender();
+        }
+        return;
+      }
+
+      if (s.activeTool === 'select') {
+        const res = raycastWithSnap(e.clientX, e.clientY, false);
+        s.onSelectElement(res?.element ?? null);
+      }
+    };
+
+    const onWheel = (e: WheelEvent) => {
+      if (stateRef.current.navMode === 'walk') {
+        e.preventDefault();
+        const factor = e.deltaY < 0 ? 1.18 : 0.85;
+        const next = THREE.MathUtils.clamp(
+          stateRef.current.walkSpeed * factor,
+          0.5,
+          150
+        );
+        stateRef.current.onWalkSpeedChange?.(Number(next.toFixed(1)));
+      }
+    };
+
+    const onPointerLock = () => {
+      const locked = document.pointerLockElement === renderer.domElement;
+      stateRef.current.onPointerLockChange?.(locked);
+    };
+
+    // Prevent browser autoscroll on middle mouse button so double middle-click works reliably
+    const onMouseDown = (e: MouseEvent) => {
+      if (e.button === 1) {
+        e.preventDefault();
+      }
+    };
+
+    // Touchscreen / tablet double two-finger tap -> Zoom Extents
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.target !== renderer.domElement) return;
+      if (e.touches.length === 2) {
+        twoFingerTouch = {
+          time: performance.now(),
+          x0: e.touches[0].clientX,
+          y0: e.touches[0].clientY,
+          x1: e.touches[1].clientX,
+          y1: e.touches[1].clientY,
+          moved: false,
+        };
+      } else if (e.touches.length > 2) {
+        twoFingerTouch = null;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!twoFingerTouch || twoFingerTouch.moved) return;
+      if (e.touches.length === 2) {
+        const d0 = Math.hypot(
+          e.touches[0].clientX - twoFingerTouch.x0,
+          e.touches[0].clientY - twoFingerTouch.y0
+        );
+        const d1 = Math.hypot(
+          e.touches[1].clientX - twoFingerTouch.x1,
+          e.touches[1].clientY - twoFingerTouch.y1
+        );
+        if (d0 > 18 || d1 > 18) {
+          twoFingerTouch.moved = true;
+        }
+      }
+    };
+
+    const onTouchEnd = (e: TouchEvent) => {
+      if (!twoFingerTouch) return;
+      if (e.touches.length === 0) {
+        const now = performance.now();
+        const validTap = !twoFingerTouch.moved && now - twoFingerTouch.time < 320;
+        twoFingerTouch = null;
+        if (validTap) {
+          if (now - lastTouchTwoFingerTapTime < 480) {
+            lastTouchTwoFingerTapTime = 0;
+            applyCameraCommand({ type: 'fit' });
+          } else {
+            lastTouchTwoFingerTapTime = now;
+          }
+        }
+      }
+    };
+
+    const onPointerCancel = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') {
+        activeTouchPointers.delete(e.pointerId);
+        if (activeTouchPointers.size === 0) {
+          suppressTouchSelect = false;
+        }
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('pointerlockchange', onPointerLock);
+    renderer.domElement.addEventListener('mousedown', onMouseDown);
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerCancel);
+    renderer.domElement.addEventListener('wheel', onWheel, { passive: false });
+    renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: true });
+    renderer.domElement.addEventListener('touchmove', onTouchMove, { passive: true });
+    renderer.domElement.addEventListener('touchend', onTouchEnd, { passive: true });
+
+    const resizeObserver = new ResizeObserver(() => {
+      if (disposed || !container) return;
+      const nw = container.clientWidth || 1;
+      const nh = container.clientHeight || 1;
+      camera.aspect = nw / nh;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nw, nh);
+      requestRender();
+    });
+    resizeObserver.observe(container);
+
+    requestRender();
+
+    return () => {
+      disposed = true;
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      cancelAnimationFrame(activeLoopId);
+      resizeObserver.disconnect();
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('pointerlockchange', onPointerLock);
+      renderer.domElement.removeEventListener('mousedown', onMouseDown);
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerCancel);
+      renderer.domElement.removeEventListener('wheel', onWheel);
+      renderer.domElement.removeEventListener('touchstart', onTouchStart);
+      renderer.domElement.removeEventListener('touchmove', onTouchMove);
+      renderer.domElement.removeEventListener('touchend', onTouchEnd);
+      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
+      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
+
+      envTex.dispose();
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+    };
+  }, []);
+
+  // Sync background color + adaptive grid/edge contrast
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+
+    const bg = new THREE.Color(bgColor);
+    ref.scene.background = bg;
+    bg.getHSL(_hsl);
+    const isLightBg = _hsl.l > 0.52;
+    const isMidBg = _hsl.l > 0.22;
+
+    const gridMat = ref.grid.material as THREE.LineBasicMaterial;
+    gridMat.color.setHex(isLightBg ? 0x334155 : 0xffffff);
+    gridMat.opacity = isLightBg ? 0.34 : 0.45;
+    gridMat.needsUpdate = true;
+
+    if (isLightBg) {
+      ref.edgeMat.color.setHex(0x0f172a);
+      ref.edgeMat.opacity = 0.46;
+    } else if (isMidBg) {
+      ref.edgeMat.color.setHex(0x090d14);
+      ref.edgeMat.opacity = 0.42;
+    } else {
+      ref.edgeMat.color.setHex(0x64748b);
+      ref.edgeMat.opacity = 0.35;
+    }
+    ref.edgeMat.needsUpdate = true;
+
+    ref.requestRender();
+  }, [bgColor]);
+
+  // Sync navigation mode transitions cleanly
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    if (navMode === 'walk') {
+      ref.controls.enabled = false;
+      const e = new THREE.Euler().setFromQuaternion(ref.camera.quaternion, 'YXZ');
+      ref.walkYaw = e.y;
+      ref.walkPitch = e.x;
+    } else {
+      if (document.pointerLockElement) {
+        document.exitPointerLock?.();
+      }
+      ref.controls.enabled = true;
+      ref.camera.getWorldDirection(_vecA);
+      const dist = Math.max(10, ref.camera.position.distanceTo(ref.controls.target));
+      ref.controls.target.copy(ref.camera.position).add(_vecA.multiplyScalar(dist * 0.25));
+      ref.controls.update();
+    }
+    ref.requestRender();
+  }, [navMode]);
+
+  // Sync grid & stackable clipping planes (Y, X, Z simultaneously)
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    ref.grid.visible = showGrid;
+
+    const nextActive: THREE.Plane[] = [];
+    if (sectionEnabled) {
+      if (sectionPlanes.y.enabled) {
+        const s = sectionPlanes.y.flip ? 1 : -1;
+        ref.clipPlanes.y.normal.set(0, s, 0);
+        ref.clipPlanes.y.constant = sectionPlanes.y.flip
+          ? -sectionPlanes.y.position
+          : sectionPlanes.y.position;
+        nextActive.push(ref.clipPlanes.y);
+      }
+      if (sectionPlanes.x.enabled) {
+        const s = sectionPlanes.x.flip ? 1 : -1;
+        ref.clipPlanes.x.normal.set(s, 0, 0);
+        ref.clipPlanes.x.constant = sectionPlanes.x.flip
+          ? -sectionPlanes.x.position
+          : sectionPlanes.x.position;
+        nextActive.push(ref.clipPlanes.x);
+      }
+      if (sectionPlanes.z.enabled) {
+        const s = sectionPlanes.z.flip ? 1 : -1;
+        ref.clipPlanes.z.normal.set(0, 0, s);
+        ref.clipPlanes.z.constant = sectionPlanes.z.flip
+          ? -sectionPlanes.z.position
+          : sectionPlanes.z.position;
+        nextActive.push(ref.clipPlanes.z);
+      }
+    }
+
+    const prevCount = ref.activeClipPlanes.length;
+    ref.activeClipPlanes = nextActive;
+    ref.renderer.localClippingEnabled = nextActive.length > 0;
+
+    if (prevCount !== nextActive.length) {
+      for (const model of models) {
+        for (const batchEntry of model.batches) {
+          const mat = batchEntry.mesh.material as THREE.MeshStandardMaterial;
+          mat.clippingPlanes = nextActive;
+          mat.clipShadows = nextActive.length > 0;
+          mat.needsUpdate = true;
+        }
+      }
+      for (const ch of ref.selectionGroup.children) {
+        if (ch instanceof THREE.LineSegments && ch.material instanceof THREE.Material) {
+          ch.material.clippingPlanes = nextActive;
+          ch.material.needsUpdate = true;
+        }
+      }
+      ref.edgeMat.clippingPlanes = nextActive;
+      ref.edgeMat.needsUpdate = true;
+    } else if (nextActive.length > 0) {
+      for (const model of models) {
+        for (const batchEntry of model.batches) {
+          const mat = batchEntry.mesh.material as THREE.MeshStandardMaterial;
+          mat.clippingPlanes = nextActive;
+        }
+      }
+      ref.edgeMat.clippingPlanes = nextActive;
+    }
+
+    ref.requestRender();
+  }, [showGrid, sectionEnabled, sectionPlanes, models]);
+
+  // Sync BatchedMesh visibility, instance colors, X-Ray, tint, opacity, edges, selection & clashes
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+
+    const activeIds = new Set(models.map((m) => m.id));
+    for (let i = ref.modelsGroup.children.length - 1; i >= 0; i--) {
+      const child = ref.modelsGroup.children[i];
+      if (!activeIds.has(child.userData.modelId)) {
+        ref.modelsGroup.remove(child);
+      }
+    }
+    for (const model of models) {
+      if (model.group.parent !== ref.modelsGroup) {
+        ref.modelsGroup.add(model.group);
+      }
+      model.group.visible = model.visible;
+    }
+
+    ref.syncSceneScale();
+
+    const activeClash = clashes.find((c) => c.id === activeClashId) ?? null;
+    const clashRoleMap = new Map<string, 'A' | 'B' | 'activeA' | 'activeB'>();
+    for (const c of clashes) {
+      const idA = `${c.modelAId}:${c.elementAExpressID}`;
+      const idB = `${c.modelBId}:${c.elementBExpressID}`;
+      if (activeClash && c.id === activeClash.id) {
+        clashRoleMap.set(idA, 'activeA');
+        clashRoleMap.set(idB, 'activeB');
+      } else {
+        if (!clashRoleMap.has(idA)) clashRoleMap.set(idA, 'A');
+        if (!clashRoleMap.has(idB)) clashRoleMap.set(idB, 'B');
+      }
+    }
+
+    let selectedRecord: IfcElementRecord | null = null;
+
+    for (const model of models) {
+      const tintHex = new THREE.Color(model.tintColor).getHex();
+
+      for (const batchEntry of model.batches) {
+        const mat = batchEntry.mesh.material as THREE.MeshStandardMaterial;
+        const origOpacity = (mat.userData.originalOpacity as number) ?? 1;
+        const nextOpacity = xrayMode ? 0.2 : Math.min(origOpacity, model.opacity);
+        const nextTransparent = xrayMode || nextOpacity < 0.99;
+        const nextClipPlanes = ref.activeClipPlanes;
+
+        const clipChanged =
+          (mat.clippingPlanes?.length ?? 0) !== nextClipPlanes.length;
+        const transChanged = mat.transparent !== nextTransparent;
+
+        mat.opacity = nextOpacity;
+        mat.transparent = nextTransparent;
+        mat.depthWrite = !nextTransparent;
+        mat.clippingPlanes = nextClipPlanes;
+        mat.clipShadows = nextClipPlanes.length > 0;
+        if (clipChanged || transChanged) {
+          mat.needsUpdate = true;
+        }
+      }
+
+      for (const el of model.elements.values()) {
+        const layerHidden =
+          hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName);
+        const clashRole = clashRoleMap.get(el.id);
+        const isSelected = selectedElementId === el.id;
+        if (isSelected) selectedRecord = el;
+
+        let visible = model.visible && !layerHidden;
+        if (isolateClashes && clashes.length > 0 && !clashRole && !isSelected) {
+          visible = false;
+        }
+
+        for (const inst of el.renderInstances) {
+          inst.batch.setVisibleAt(inst.instanceId, visible);
+          if (!visible) continue;
+
+          if (isSelected) {
+            _tmpColor.setHex(0x38bdf8);
+          } else if (clashRole === 'activeA') {
+            _tmpColor.setHex(0xef4444);
+          } else if (clashRole === 'activeB') {
+            _tmpColor.setHex(0xf59e0b);
+          } else if (clashRole === 'A') {
+            _tmpColor.setHex(0xf87171);
+          } else if (clashRole === 'B') {
+            _tmpColor.setHex(0xfbbf24);
+          } else if (model.useTintColor) {
+            _tmpColor.setHex(tintHex);
+          } else {
+            _tmpColor.setHex(inst.baseColorHex);
+          }
+
+          inst.batch.setColorAt(inst.instanceId, _tmpColor);
+        }
+      }
+    }
+
+    // Selected element crisp 3D outline highlight
+    while (ref.selectionGroup.children.length > 0) {
+      const ch = ref.selectionGroup.children[0];
+      ref.selectionGroup.remove(ch);
+      if (ch instanceof THREE.LineSegments) {
+        ch.geometry.dispose();
+        if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
+        else ch.material.dispose();
+      }
+    }
+    if (selectedRecord) {
+      const selMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        depthTest: false,
+        clippingPlanes: ref.activeClipPlanes,
+      });
+      for (const m of selectedRecord.meshes) {
+        const edges = new THREE.EdgesGeometry(m.geometry, 24);
+        const line = new THREE.LineSegments(edges, selMat.clone());
+        line.matrixAutoUpdate = false;
+        line.matrix.copy(m.matrixWorld);
+        line.matrixWorld.copy(m.matrixWorld);
+        line.renderOrder = 960;
+        ref.selectionGroup.add(line);
+      }
+      selMat.dispose();
+    }
+
+    // Fast Merged CAD Edges (1 single draw call total, capped at 260k tris so massive models never freeze)
+    while (ref.edgeGroup.children.length > 0) {
+      const ch = ref.edgeGroup.children[0];
+      ref.edgeGroup.remove(ch);
+      if (ch instanceof THREE.LineSegments) {
+        ch.geometry.dispose();
+      }
+    }
+    if (showEdges) {
+      const maxEdgeTris = 260_000;
+      let processedTris = 0;
+      const chunks: Float32Array[] = [];
+      let totalFloats = 0;
+
+      outer: for (const model of models) {
+        if (!model.visible) continue;
+        for (const el of model.elements.values()) {
+          if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName)) continue;
+          if (isolateClashes && clashes.length > 0 && !clashRoleMap.has(el.id)) continue;
+
+          for (const m of el.meshes) {
+            const idx = m.geometry.getIndex();
+            const posAttr = m.geometry.getAttribute('position');
+            const tris = idx
+              ? Math.floor(idx.count / 3)
+              : Math.floor((posAttr?.count ?? 0) / 3);
+            if (processedTris + tris > maxEdgeTris) break outer;
+            processedTris += tris;
+
+            let localEdges = ref.edgeGeomCache.get(m.geometry);
+            if (!localEdges) {
+              const eg = new THREE.EdgesGeometry(m.geometry, 26);
+              const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
+              localEdges = new Float32Array(ePos.array);
+              ref.edgeGeomCache.set(m.geometry, localEdges);
+              eg.dispose();
+            }
+
+            if (localEdges.length === 0) continue;
+            const worldEdges = new Float32Array(localEdges.length);
+            const matArr = m.matrixWorld.elements;
+            for (let i = 0; i < localEdges.length; i += 3) {
+              const x = localEdges[i];
+              const y = localEdges[i + 1];
+              const z = localEdges[i + 2];
+              worldEdges[i] = matArr[0] * x + matArr[4] * y + matArr[8] * z + matArr[12];
+              worldEdges[i + 1] = matArr[1] * x + matArr[5] * y + matArr[9] * z + matArr[13];
+              worldEdges[i + 2] = matArr[2] * x + matArr[6] * y + matArr[10] * z + matArr[14];
+            }
+            chunks.push(worldEdges);
+            totalFloats += worldEdges.length;
+          }
+        }
+      }
+
+      if (totalFloats > 0) {
+        const merged = new Float32Array(totalFloats);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const edgeGeom = new THREE.BufferGeometry();
+        edgeGeom.setAttribute('position', new THREE.BufferAttribute(merged, 3));
+        const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
+        edgeLines.raycast = () => {};
+        ref.edgeGroup.add(edgeLines);
+      }
+    }
+
+    // 3D Clash Bounding Boxes / Markers
+    while (ref.clashGroup.children.length > 0) {
+      const ch = ref.clashGroup.children[0];
+      ref.clashGroup.remove(ch);
+      if (ch instanceof THREE.Mesh || ch instanceof THREE.LineSegments) {
+        ch.geometry.dispose();
+        if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
+        else ch.material.dispose();
+      }
+    }
+
+    for (const c of clashes) {
+      const isFocused = c.id === activeClashId;
+      const box = new THREE.Box3(
+        new THREE.Vector3(...c.intersectionMin),
+        new THREE.Vector3(...c.intersectionMax)
+      );
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const center = new THREE.Vector3(...c.intersectionCenter);
+
+      const sx = Math.max(size.x, 0.28);
+      const sy = Math.max(size.y, 0.28);
+      const sz = Math.max(size.z, 0.28);
+
+      const boxGeom = new THREE.BoxGeometry(sx, sy, sz);
+      const edges = new THREE.EdgesGeometry(boxGeom);
+      boxGeom.dispose();
+
+      const line = new THREE.LineSegments(
+        edges,
+        new THREE.LineBasicMaterial({
+          color: isFocused ? 0xfef08a : 0xef4444,
+          depthTest: false,
+        })
+      );
+      line.position.copy(center);
+      line.renderOrder = 950;
+      ref.clashGroup.add(line);
+
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(isFocused ? 0.14 : 0.09, 14, 14),
+        new THREE.MeshBasicMaterial({
+          color: isFocused ? 0xfacc15 : 0xef4444,
+          depthTest: false,
+        })
+      );
+      sphere.position.copy(center);
+      sphere.renderOrder = 951;
+      ref.clashGroup.add(sphere);
+    }
+
+    ref.requestRender();
+  }, [
+    models,
+    hiddenTypes,
+    hiddenStoreys,
+    showEdges,
+    xrayMode,
+    sectionEnabled,
+    selectedElementId,
+    clashes,
+    activeClashId,
+    isolateClashes,
+  ]);
+
+  // Sync persistent 3D measurement lines & markers
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+
+    while (ref.measureGroup.children.length > 0) {
+      const ch = ref.measureGroup.children[0];
+      ref.measureGroup.remove(ch);
+      if (ch instanceof THREE.Mesh || ch instanceof THREE.Line) {
+        ch.geometry.dispose();
+        if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
+        else ch.material.dispose();
+      }
+    }
+
+    for (const m of measurements) {
+      const v1 = new THREE.Vector3(...m.p1);
+      const v2 = new THREE.Vector3(...m.p2);
+
+      const lineGeom = new THREE.BufferGeometry().setFromPoints([v1, v2]);
+      const lineMat = new THREE.LineBasicMaterial({
+        color: 0x38bdf8,
+        depthTest: false,
+      });
+      const line = new THREE.Line(lineGeom, lineMat);
+      line.renderOrder = 980;
+      ref.measureGroup.add(line);
+
+      for (const pt of [v1, v2]) {
+        const dot = new THREE.Mesh(
+          new THREE.SphereGeometry(0.085, 14, 14),
+          new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+        );
+        dot.position.copy(pt);
+        dot.renderOrder = 981;
+        ref.measureGroup.add(dot);
+      }
+    }
+
+    ref.requestRender();
+  }, [measurements, unitSystem]);
+
+  // Camera Presets & Focus Commands
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref || !cameraCommand) return;
+    ref.applyCameraCommand(cameraCommand);
+  }, [cameraCommand, models]);
+
+  return (
+    <div
+      className={`relative w-full h-full overflow-hidden bg-[#0E1116] ${
+        activeTool === 'measure'
+          ? 'cursor-crosshair'
+          : navMode === 'walk'
+            ? 'cursor-grab active:cursor-grabbing'
+            : 'cursor-default'
+      }`}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <div ref={containerRef} className="w-full h-full" />
+
+      {/* Projected 3D measurement labels */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        {projectedLabels.map((lbl) => (
+          <div
+            key={lbl.id}
+            style={{
+              transform: `translate3d(${Math.round(lbl.x)}px, ${Math.round(lbl.y)}px, 0) translate(-50%, -120%)`,
+            }}
+            className={`absolute top-0 left-0 px-2.5 py-1 rounded-md border text-xs font-mono tabular-nums whitespace-nowrap shadow-md ${
+              lbl.isPreview
+                ? 'bg-[#0B1320]/95 border-sky-400/60 text-sky-300'
+                : 'bg-[#121822]/95 border-sky-500/50 text-slate-100'
+            }`}
+          >
+            <div className="font-semibold text-[12px] leading-tight">{lbl.text}</div>
+            {lbl.subtext && (
+              <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+                {lbl.subtext}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Snap mode indicator while measuring */}
+      {activeTool === 'measure' && (
+        <div className="pointer-events-none absolute top-4 left-1/2 -translate-x-1/2 z-10 px-3 py-1.5 rounded-md bg-[#121822]/92 border border-white/10 text-xs text-slate-200 flex items-center gap-2">
+          <span
+            className={`w-2 h-2 rounded-full ${
+              snapKind === 'vertex'
+                ? 'bg-cyan-400'
+                : snapKind === 'surface'
+                  ? 'bg-slate-200'
+                  : 'bg-slate-600'
+            }`}
+          />
+          <span>
+            {snapKind === 'vertex'
+              ? 'Sarokpont illesztve — Kattints a pont rögzítéséhez'
+              : snapKind === 'surface'
+                ? 'Felület kijelölve — Kattints két pontot a méréshez (Esc: mégse)'
+                : 'Vidd az egeret a modell felületére a méréshez'}
+          </span>
+        </div>
+      )}
+
+      {/* WebGL Context Lost Fallback */}
+      {contextLost && (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0E1116]/95 p-6">
+          <div className="max-w-md text-center space-y-2 border border-white/10 bg-[#141922] p-6 rounded-xl">
+            <h3 className="text-base font-semibold text-white">
+              3D grafikus környezet megszakadt
+            </h3>
+            <p className="text-sm text-slate-400">
+              A böngésző WebGL kontextusa átmenetileg felszabadult. A helyreállítás automatikus, vagy frissítsd az oldalt.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

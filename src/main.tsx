@@ -1,0 +1,66 @@
+import './index.css';
+import React from 'react';
+import { createRoot } from 'react-dom/client';
+import App from './App.tsx';
+
+if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
+  navigator.serviceWorker
+    .getRegistrations()
+    .then((regs) => {
+      let unregistered = false;
+      for (const reg of regs) {
+        reg.unregister();
+        unregistered = true;
+      }
+      if (unregistered && 'caches' in window) {
+        caches.keys().then((keys) => keys.forEach((k) => caches.delete(k)));
+      }
+    })
+    .catch(() => {
+      // ignore SW cleanup errors
+    });
+}
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  constructor(props: { children: React.ReactNode }) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <div className="min-h-screen w-full bg-[#0E1116] text-slate-100 flex items-center justify-center p-6">
+          <div className="max-w-lg w-full rounded-xl border border-red-500/30 bg-[#141922] p-6 space-y-3 shadow-2xl">
+            <h1 className="text-base font-semibold text-red-300">
+              Alkalmazás indítási hiba
+            </h1>
+            <p className="text-xs text-slate-300 leading-relaxed font-mono break-words">
+              {this.state.error.message || 'Ismeretlen hiba történt a 3D nézet betöltése közben.'}
+            </p>
+            <button
+              onClick={() => window.location.reload()}
+              className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
+            >
+              Oldal újratöltése
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+createRoot(document.getElementById('root')!).render(
+  <AppErrorBoundary>
+    <App />
+  </AppErrorBoundary>
+);

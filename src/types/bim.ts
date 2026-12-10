@@ -1,0 +1,125 @@
+import * as THREE from 'three';
+
+export type NavMode = 'orbit' | 'walk';
+export type ActiveTool = 'select' | 'measure';
+export type UnitSystem = 'm' | 'cm' | 'mm';
+export type CameraPreset = 'iso' | 'top' | 'front' | 'right' | 'fit';
+export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'properties';
+export type SectionAxis = 'y' | 'x' | 'z';
+
+export interface SectionPlaneState {
+  enabled: boolean;
+  position: number;
+  flip: boolean;
+}
+
+export type SectionPlanesState = Record<SectionAxis, SectionPlaneState>;
+
+export interface IfcPropertyItem {
+  name: string;
+  value: string;
+}
+
+export interface IfcPropertySetInfo {
+  name: string;
+  properties: IfcPropertyItem[];
+}
+
+export interface ElementRenderInstance {
+  batch: THREE.BatchedMesh;
+  instanceId: number;
+  baseColorHex: number;
+}
+
+export interface IfcElementRecord {
+  id: string; // `${modelId}:${expressID}`
+  modelId: string;
+  expressID: number;
+  ifcType: string;
+  name: string;
+  globalId: string;
+  storeyId: number | null;
+  storeyName: string;
+  meshes: THREE.Mesh[];
+  renderInstances: ElementRenderInstance[];
+  worldBox: THREE.Box3;
+  propertySets: IfcPropertySetInfo[];
+}
+
+export interface IfcLayerSummary {
+  ifcType: string;
+  label: string;
+  count: number;
+  visible: boolean;
+}
+
+export interface IfcStoreySummary {
+  id: string;
+  name: string;
+  elevation: number;
+  count: number;
+  visible: boolean;
+}
+
+export interface ModelBatchEntry {
+  mesh: THREE.BatchedMesh;
+  isTransparent: boolean;
+  instanceToExpressId: Map<number, number>;
+}
+
+export interface LoadedIfcModel {
+  id: string;
+  fileName: string;
+  fileSize: number;
+  schema: string;
+  visible: boolean;
+  opacity: number;
+  tintColor: string;
+  useTintColor: boolean;
+  elementCount: number;
+  triangleCount: number;
+  group: THREE.Group;
+  worldBox: THREE.Box3;
+  batches: ModelBatchEntry[];
+  elements: Map<number, IfcElementRecord>;
+  types: string[];
+  storeys: { name: string; elevation: number; count: number }[];
+  rawBuffer?: Uint8Array;
+  storageId?: string;
+}
+
+export interface MeasurementRecord {
+  id: string;
+  p1: [number, number, number];
+  p2: [number, number, number];
+  distance: number; // meters
+  dx: number;
+  dy: number;
+  dz: number;
+  label: string;
+}
+
+export type ClashSeverity = 'hard' | 'clearance';
+export type ClashStatus = 'open' | 'approved' | 'fix';
+
+export interface ClashRecord {
+  id: string;
+  index: number;
+  severity: ClashSeverity;
+  status: ClashStatus;
+  modelAId: string;
+  modelAName: string;
+  elementAExpressID: number;
+  elementAName: string;
+  elementAType: string;
+  modelBId: string;
+  modelBName: string;
+  elementBExpressID: number;
+  elementBName: string;
+  elementBType: string;
+  intersectionCenter: [number, number, number];
+  intersectionMin: [number, number, number];
+  intersectionMax: [number, number, number];
+  penetrationMm: number;
+  storeyName: string;
+}

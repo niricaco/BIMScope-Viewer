@@ -1,0 +1,12 @@
+name: Új funkció javaslat (Feature Request)
+description: Fejlesztési ötlet vagy új BIM eszköz kérése
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: feature
+    attributes:
+      label: Milyen funkciót javasolsz?
+      description: Írd le, hogyan segítené a napi BIM / tervezői munkát.
+    validations:
+      required: true

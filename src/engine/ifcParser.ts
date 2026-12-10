@@ -1,0 +1,862 @@
+import * as THREE from 'three';
+import * as WebIFC from 'web-ifc';
+import {
+  IfcElementRecord,
+  IfcPropertyItem,
+  IfcPropertySetInfo,
+  LoadedIfcModel,
+  ModelBatchEntry,
+} from '../types/bim';
+import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
+
+let ifcApiInstance: WebIFC.IfcAPI | null = null;
+let initPromise: Promise<WebIFC.IfcAPI> | null = null;
+const _clashDummyMaterial = new THREE.MeshBasicMaterial();
+
+export interface ParseProgressInfo {
+  percent: number;
+  stage: string;
+  detail?: string;
+}
+
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+export async function getIfcApi(): Promise<WebIFC.IfcAPI> {
+  if (ifcApiInstance) return ifcApiInstance;
+  if (!initPromise) {
+    initPromise = (async () => {
+      const api = new WebIFC.IfcAPI();
+      const wasmUrl =
+        typeof document !== 'undefined'
+          ? new URL('wasm/', document.baseURI).href
+          : 'public/wasm/';
+      api.SetWasmPath(wasmUrl, true);
+      await api.Init(undefined, true);
+      api.SetLogLevel(WebIFC.LogLevel.LOG_LEVEL_OFF);
+      ifcApiInstance = api;
+      return api;
+    })();
+  }
+  return initPromise;
+}
+
+function unpackInterleavedVertices(
+  vertexData: Float32Array
+): { positions: Float32Array; normals: Float32Array } {
+  const stride = 6;
+  const count = Math.floor(vertexData.length / stride);
+  const positions = new Float32Array(count * 3);
+  const normals = new Float32Array(count * 3);
+
+  for (let i = 0; i < count; i++) {
+    const src = i * stride;
+    const dst = i * 3;
+    positions[dst] = vertexData[src];
+    positions[dst + 1] = vertexData[src + 1];
+    positions[dst + 2] = vertexData[src + 2];
+    normals[dst] = vertexData[src + 3];
+    normals[dst + 1] = vertexData[src + 4];
+    normals[dst + 2] = vertexData[src + 5];
+  }
+
+  return { positions, normals };
+}
+
+function createMirroredGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry {
+  const srcPos = source.getAttribute('position') as THREE.BufferAttribute;
+  const srcNorm = source.getAttribute('normal') as THREE.BufferAttribute;
+  const srcIdx = source.getIndex();
+
+  const positions = new Float32Array(srcPos.array.length);
+  for (let i = 0; i < srcPos.count; i++) {
+    positions[i * 3] = -srcPos.getX(i);
+    positions[i * 3 + 1] = srcPos.getY(i);
+    positions[i * 3 + 2] = srcPos.getZ(i);
+  }
+
+  const normals = new Float32Array(srcNorm.array.length);
+  for (let i = 0; i < srcNorm.count; i++) {
+    normals[i * 3] = -srcNorm.getX(i);
+    normals[i * 3 + 1] = srcNorm.getY(i);
+    normals[i * 3 + 2] = srcNorm.getZ(i);
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  geom.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+
+  if (srcIdx) {
+    const idxArr = new Uint32Array(srcIdx.count);
+    for (let i = 0; i + 2 < srcIdx.count; i += 3) {
+      idxArr[i] = srcIdx.getX(i);
+      idxArr[i + 1] = srcIdx.getX(i + 2);
+      idxArr[i + 2] = srcIdx.getX(i + 1);
+    }
+    geom.setIndex(new THREE.BufferAttribute(idxArr, 1));
+  }
+
+  geom.computeBoundingBox();
+  geom.computeBoundingSphere();
+  return geom;
+}
+
+function formatIfcPropValue(val: unknown): string {
+  if (val === null || val === undefined) return '—';
+  if (typeof val === 'object' && val !== null && 'value' in val) {
+    const inner = (val as { value: unknown }).value;
+    if (typeof inner === 'boolean') return inner ? 'Igen' : 'Nem';
+    if (typeof inner === 'number') return Number.isInteger(inner) ? String(inner) : inner.toFixed(3);
+    return String(inner);
+  }
+  if (typeof val === 'boolean') return val ? 'Igen' : 'Nem';
+  if (typeof val === 'number') return Number.isInteger(val) ? String(val) : val.toFixed(3);
+  return String(val);
+}
+
+function buildStoreyLookup(
+  api: WebIFC.IfcAPI,
+  modelID: number
+): {
+  elementToStorey: Map<number, { id: number; name: string; elevation: number }>;
+  storeys: { id: number; name: string; elevation: number }[];
+} {
+  const elementToStorey = new Map<number, { id: number; name: string; elevation: number }>();
+  const storeys: { id: number; name: string; elevation: number }[] = [];
+  const storeyMap = new Map<number, { id: number; name: string; elevation: number }>();
+
+  try {
+    const storeyIds = api.GetLineIDsWithType(modelID, WebIFC.IFCBUILDINGSTOREY);
+    for (let i = 0; i < storeyIds.size(); i++) {
+      const sid = storeyIds.get(i);
+      const line = api.GetLine(modelID, sid, false);
+      const name =
+        line?.Name?.value || line?.LongName?.value || `Szint #${sid}`;
+      const elevation =
+        typeof line?.Elevation?.value === 'number' ? line.Elevation.value : 0;
+      const info = { id: sid, name: String(name), elevation };
+      storeyMap.set(sid, info);
+      storeys.push(info);
+    }
+
+    const relIds = api.GetLineIDsWithType(
+      modelID,
+      WebIFC.IFCRELCONTAINEDINSPATIALSTRUCTURE
+    );
+    for (let i = 0; i < relIds.size(); i++) {
+      const rid = relIds.get(i);
+      const rel = api.GetLine(modelID, rid, false);
+      const structureRef = rel?.RelatingStructure?.value;
+      const storeyInfo = storeyMap.get(structureRef);
+      if (!storeyInfo || !Array.isArray(rel?.RelatedElements)) continue;
+      for (const elemRef of rel.RelatedElements) {
+        if (typeof elemRef?.value === 'number') {
+          elementToStorey.set(elemRef.value, storeyInfo);
+        }
+      }
+    }
+  } catch {
+    // Some minimal IFC files lack spatial containment
+  }
+
+  storeys.sort((a, b) => a.elevation - b.elevation);
+  return { elementToStorey, storeys };
+}
+
+async function buildPropertySetLookup(
+  api: WebIFC.IfcAPI,
+  modelID: number,
+  onProgress?: (progress: ParseProgressInfo) => void
+): Promise<Map<number, IfcPropertySetInfo[]>> {
+  const result = new Map<number, IfcPropertySetInfo[]>();
+
+  try {
+    const relIds = api.GetLineIDsWithType(
+      modelID,
+      WebIFC.IFCRELDEFINESBYPROPERTIES
+    );
+    const total = relIds.size();
+    let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+
+    for (let i = 0; i < total; i++) {
+      if (i > 0 && i % 250 === 0) {
+        const now = typeof performance !== 'undefined' ? performance.now() : 0;
+        if (now - lastYield > 16) {
+          onProgress?.({
+            percent: 28 + Math.round((i / Math.max(1, total)) * 16),
+            stage: 'Tulajdonságok kiolvasása...',
+            detail: `${i.toLocaleString('hu-HU')} / ${total.toLocaleString('hu-HU')} reláció`,
+          });
+          await yieldToMain();
+          lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+        }
+      }
+
+      const rid = relIds.get(i);
+      const rel = api.GetLine(modelID, rid, false);
+      const psetId = rel?.RelatingPropertyDefinition?.value;
+      if (typeof psetId !== 'number' || !Array.isArray(rel?.RelatedObjects)) continue;
+
+      const psetLine = api.GetLine(modelID, psetId, false);
+      if (!psetLine) continue;
+      const psetName = psetLine?.Name?.value ? String(psetLine.Name.value) : `Tulajdonságok #${psetId}`;
+      const props: IfcPropertyItem[] = [];
+
+      if (Array.isArray(psetLine.HasProperties)) {
+        for (const propRef of psetLine.HasProperties) {
+          const propId = propRef?.value;
+          if (typeof propId !== 'number') continue;
+          const propLine = api.GetLine(modelID, propId, false);
+          if (!propLine) continue;
+          const pName = propLine?.Name?.value ? String(propLine.Name.value) : '';
+          const pVal = formatIfcPropValue(
+            propLine?.NominalValue ?? propLine?.ListValues ?? propLine?.UpperBoundValue
+          );
+          if (pName) props.push({ name: pName, value: pVal });
+        }
+      }
+
+      if (Array.isArray(psetLine.Quantities)) {
+        for (const qRef of psetLine.Quantities) {
+          const qId = qRef?.value;
+          if (typeof qId !== 'number') continue;
+          const qLine = api.GetLine(modelID, qId, false);
+          if (!qLine) continue;
+          const qName = qLine?.Name?.value ? String(qLine.Name.value) : '';
+          const qVal = formatIfcPropValue(
+            qLine?.LengthValue ??
+              qLine?.AreaValue ??
+              qLine?.VolumeValue ??
+              qLine?.WeightValue ??
+              qLine?.CountValue
+          );
+          if (qName) props.push({ name: qName, value: qVal });
+        }
+      }
+
+      if (props.length === 0) continue;
+      const psetInfo: IfcPropertySetInfo = { name: psetName, properties: props };
+
+      for (const objRef of rel.RelatedObjects) {
+        const eid = objRef?.value;
+        if (typeof eid !== 'number') continue;
+        const list = result.get(eid);
+        if (list) {
+          list.push(psetInfo);
+        } else {
+          result.set(eid, [psetInfo]);
+        }
+      }
+    }
+  } catch {
+    // Graceful fallback if property sets are absent
+  }
+
+  return result;
+}
+
+export interface ParseIfcResult {
+  model: LoadedIfcModel;
+  modelOffset: THREE.Vector3;
+}
+
+interface PendingPlacement {
+  expressID: number;
+  geometry: THREE.BufferGeometry;
+  matrix: THREE.Matrix4;
+  r: number;
+  g: number;
+  b: number;
+  a: number;
+  hasColor: boolean;
+  isTransparent: boolean;
+}
+
+interface PendingRawElement {
+  expressID: number;
+  placements: PendingPlacement[];
+}
+
+const _negXScale = new THREE.Matrix4().makeScale(-1, 1, 1);
+const _tempBox = new THREE.Box3();
+const _tempCenter = new THREE.Vector3();
+
+async function buildBatchesForPlacements(
+  placements: PendingPlacement[],
+  isTransparent: boolean,
+  modelId: string,
+  elements: Map<number, IfcElementRecord>,
+  group: THREE.Group,
+  batches: ModelBatchEntry[],
+  progressBase: number,
+  progressSpan: number,
+  onProgress?: (progress: ParseProgressInfo) => void
+) {
+  if (placements.length === 0) return;
+
+  const MAX_VERTS_PER_BATCH = 1_200_000;
+  const MAX_INDICES_PER_BATCH = 2_400_000;
+  const MAX_INSTANCES_PER_BATCH = 28_000;
+
+  let cursor = 0;
+  const total = placements.length;
+  while (cursor < total) {
+    const chunk: PendingPlacement[] = [];
+    const uniqueGeoms = new Map<THREE.BufferGeometry, number>();
+    let totalVerts = 0;
+    let totalIndices = 0;
+
+    while (cursor < total && chunk.length < MAX_INSTANCES_PER_BATCH) {
+      const p = placements[cursor];
+      if (!uniqueGeoms.has(p.geometry)) {
+        const vCount = p.geometry.getAttribute('position').count;
+        const iCount = p.geometry.getIndex()?.count ?? vCount;
+        if (
+          chunk.length > 0 &&
+          (totalVerts + vCount > MAX_VERTS_PER_BATCH ||
+            totalIndices + iCount > MAX_INDICES_PER_BATCH)
+        ) {
+          break;
+        }
+        uniqueGeoms.set(p.geometry, uniqueGeoms.size);
+        totalVerts += vCount;
+        totalIndices += iCount;
+      }
+      chunk.push(p);
+      cursor++;
+    }
+
+    const material = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: isTransparent ? 0.14 : 0.48,
+      metalness: isTransparent ? 0.08 : 0.1,
+      transparent: isTransparent,
+      opacity: isTransparent ? 0.44 : 1.0,
+      depthWrite: !isTransparent,
+      side: THREE.DoubleSide,
+    });
+    material.userData.originalOpacity = isTransparent ? 0.44 : 1.0;
+    material.userData.originalTransparent = isTransparent;
+
+    const batch = new THREE.BatchedMesh(
+      chunk.length,
+      Math.max(1, totalVerts),
+      Math.max(1, totalIndices),
+      material
+    );
+    batch.perObjectFrustumCulled = true;
+    batch.sortObjects = isTransparent;
+    batch.castShadow = false;
+    batch.receiveShadow = false;
+    batch.userData = { modelId, isTransparent };
+
+    const geomIdMap = new Map<THREE.BufferGeometry, number>();
+    for (const geom of uniqueGeoms.keys()) {
+      const batchGeomId = batch.addGeometry(geom);
+      geomIdMap.set(geom, batchGeomId);
+    }
+
+    const instanceToExpressId = new Map<number, number>();
+    const color = new THREE.Color();
+
+    for (const p of chunk) {
+      const batchGeomId = geomIdMap.get(p.geometry)!;
+      const instanceId = batch.addInstance(batchGeomId);
+      batch.setMatrixAt(instanceId, p.matrix);
+      color.setRGB(p.r, p.g, p.b);
+      batch.setColorAt(instanceId, color);
+      instanceToExpressId.set(instanceId, p.expressID);
+
+      const rec = elements.get(p.expressID);
+      if (rec) {
+        rec.renderInstances.push({
+          batch,
+          instanceId,
+          baseColorHex: color.getHex(),
+        });
+      }
+    }
+
+    batch.computeBoundingBox();
+    batch.computeBoundingSphere();
+    if (batch.boundingBox) {
+      batch.geometry.boundingBox = batch.boundingBox.clone();
+    }
+    if (batch.boundingSphere) {
+      batch.geometry.boundingSphere = batch.boundingSphere.clone();
+    }
+
+    group.add(batch);
+    batches.push({ mesh: batch, isTransparent, instanceToExpressId });
+
+    onProgress?.({
+      percent: progressBase + Math.round((cursor / total) * progressSpan),
+      stage: 'GPU geometria-kötegek építése...',
+      detail: `${cursor.toLocaleString('hu-HU')} / ${total.toLocaleString('hu-HU')} példány`,
+    });
+    await yieldToMain();
+  }
+}
+
+export async function parseIfcFile(
+  buffer: Uint8Array,
+  fileName: string,
+  modelIndex: number,
+  sharedOffset: THREE.Vector3 | null,
+  alignToSharedOrigin: boolean,
+  onProgress?: (progress: ParseProgressInfo) => void
+): Promise<ParseIfcResult> {
+  onProgress?.({
+    percent: 6,
+    stage: 'WebAssembly BIM motor indítása...',
+    detail: fileName,
+  });
+  await yieldToMain();
+
+  const api = await getIfcApi();
+  const circleSegments =
+    buffer.byteLength > 30_000_000 ? 10 : buffer.byteLength > 8_000_000 ? 14 : 20;
+
+  onProgress?.({
+    percent: 14,
+    stage: 'IFC adatmodell beolvasása (WASM)...',
+    detail: `${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB`,
+  });
+  await yieldToMain();
+
+  const modelID = api.OpenModel(buffer, {
+    COORDINATE_TO_ORIGIN: false,
+    CIRCLE_SEGMENTS: circleSegments,
+  });
+
+  if (modelID < 0) {
+    throw new Error(`Nem sikerült megnyitni az IFC fájlt: ${fileName}`);
+  }
+
+  let schema = 'IFC2X3';
+  try {
+    schema = api.GetModelSchema(modelID) || 'IFC2X3';
+  } catch {
+    schema = 'IFC2X3';
+  }
+
+  onProgress?.({
+    percent: 24,
+    stage: 'Épületszintek és hierarchia olvasása...',
+  });
+  await yieldToMain();
+
+  const { elementToStorey, storeys } = buildStoreyLookup(api, modelID);
+  const psetLookup = await buildPropertySetLookup(api, modelID, onProgress);
+
+  const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
+  const group = new THREE.Group();
+  group.name = fileName;
+  group.userData = { modelId, fileName };
+
+  const elements = new Map<number, IfcElementRecord>();
+  const typeSet = new Set<string>();
+  const storeyCounts = new Map<string, { name: string; elevation: number; count: number }>();
+  for (const st of storeys) {
+    storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0 });
+  }
+
+  // Deduplicate GPU BufferGeometry by web-ifc geometryExpressID (+ mirrored variant when det < 0)
+  const geomCachePos = new Map<number, THREE.BufferGeometry | null>();
+  const geomCacheNeg = new Map<number, THREE.BufferGeometry | null>();
+
+  const pendingElements: PendingRawElement[] = [];
+  const rawCenterXs: number[] = [];
+  const rawMinYs: number[] = [];
+  const rawCenterZs: number[] = [];
+  const rawBox = new THREE.Box3();
+
+  let totalTriangles = 0;
+
+  onProgress?.({
+    percent: 46,
+    stage: '3D geometriák kinyerése...',
+    detail: 'Háromszögelés és geometria-megosztás',
+  });
+  await yieldToMain();
+
+  api.StreamAllMeshes(
+    modelID,
+    (flatMesh: WebIFC.FlatMesh) => {
+      const expressID = flatMesh.expressID;
+      const elementPlacements: PendingPlacement[] = [];
+      const count = flatMesh.geometries.size();
+
+      for (let i = 0; i < count; i++) {
+        const placed = flatMesh.geometries.get(i);
+        if (placed.geomType !== WebIFC.GEOM_TRIANGLES) continue;
+
+        const geomExprId = placed.geometryExpressID;
+        let baseGeom = geomCachePos.get(geomExprId);
+        if (baseGeom === undefined) {
+          const geomData = api.GetGeometry(modelID, geomExprId);
+          const rawIndices = api.GetIndexArray(
+            geomData.GetIndexData(),
+            geomData.GetIndexDataSize()
+          );
+          const rawVertices = api.GetVertexArray(
+            geomData.GetVertexData(),
+            geomData.GetVertexDataSize()
+          );
+
+          if (rawIndices.length === 0 || rawVertices.length === 0) {
+            if (typeof (geomData as { delete?: () => void }).delete === 'function') {
+              geomData.delete();
+            }
+            geomCachePos.set(geomExprId, null);
+            continue;
+          }
+
+          const { positions, normals } = unpackInterleavedVertices(rawVertices);
+          const indices = new Uint32Array(rawIndices);
+          if (typeof (geomData as { delete?: () => void }).delete === 'function') {
+            geomData.delete();
+          }
+
+          const created = new THREE.BufferGeometry();
+          created.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+          created.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+          created.setIndex(new THREE.BufferAttribute(indices, 1));
+          created.computeBoundingBox();
+          created.computeBoundingSphere();
+          geomCachePos.set(geomExprId, created);
+          baseGeom = created;
+        }
+
+        if (!baseGeom) continue;
+
+        const idxAttr = baseGeom.getIndex();
+        totalTriangles += idxAttr
+          ? Math.floor(idxAttr.count / 3)
+          : Math.floor(baseGeom.getAttribute('position').count / 3);
+
+        const rawMatrix = new THREE.Matrix4().fromArray(placed.flatTransformation);
+        let geomToUse = baseGeom;
+        let positiveMatrix = rawMatrix;
+
+        if (rawMatrix.determinant() < 0) {
+          let mirrored = geomCacheNeg.get(geomExprId);
+          if (!mirrored) {
+            mirrored = createMirroredGeometry(baseGeom);
+            geomCacheNeg.set(geomExprId, mirrored);
+          }
+          geomToUse = mirrored;
+          positiveMatrix = rawMatrix.clone().multiply(_negXScale);
+        }
+
+        let r = placed.color.x;
+        let g = placed.color.y;
+        let b = placed.color.z;
+        const a = placed.color.w;
+
+        // Lift near-black architectural/MEP colors slightly so details remain readable on dark CAD backgrounds
+        if (placed.hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
+          r = 0.22;
+          g = 0.24;
+          b = 0.27;
+        }
+
+        if (geomToUse.boundingBox) {
+          _tempBox.copy(geomToUse.boundingBox).applyMatrix4(positiveMatrix);
+          rawBox.union(_tempBox);
+          _tempBox.getCenter(_tempCenter);
+          rawCenterXs.push(_tempCenter.x);
+          rawMinYs.push(_tempBox.min.y);
+          rawCenterZs.push(_tempCenter.z);
+        }
+
+        elementPlacements.push({
+          expressID,
+          geometry: geomToUse,
+          matrix: positiveMatrix,
+          r,
+          g,
+          b,
+          a,
+          hasColor: placed.hasColor,
+          isTransparent: placed.hasColor && a < 0.96,
+        });
+      }
+
+      if (elementPlacements.length > 0) {
+        pendingElements.push({ expressID, placements: elementPlacements });
+      }
+
+      if (typeof (flatMesh as { delete?: () => void }).delete === 'function') {
+        flatMesh.delete();
+      }
+    },
+    true
+  );
+
+  // Resolve IFC metadata & colors in async chunks so UI animations never freeze
+  const opaquePlacements: PendingPlacement[] = [];
+  const transparentPlacements: PendingPlacement[] = [];
+  let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+
+  for (let i = 0; i < pendingElements.length; i++) {
+    if (i > 0 && i % 120 === 0) {
+      const now = typeof performance !== 'undefined' ? performance.now() : 0;
+      if (now - lastYield > 16) {
+        onProgress?.({
+          percent: 56 + Math.round((i / Math.max(1, pendingElements.length)) * 20),
+          stage: 'Elemek és kategóriák feldolgozása...',
+          detail: `${i.toLocaleString('hu-HU')} / ${pendingElements.length.toLocaleString('hu-HU')} elem`,
+        });
+        await yieldToMain();
+        lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
+      }
+    }
+
+    const item = pendingElements[i];
+    const expressID = item.expressID;
+
+    let ifcType = 'IFCBUILDINGELEMENTPROXY';
+    try {
+      const typeCode = api.GetLineType(modelID, expressID);
+      ifcType = api.GetNameFromTypeCode(typeCode) || ifcType;
+    } catch {
+      // ignore
+    }
+
+    let elemName = `${ifcType} #${expressID}`;
+    let globalId = '';
+    try {
+      const line = api.GetLine(modelID, expressID, false);
+      if (line?.Name?.value) elemName = String(line.Name.value);
+      if (line?.GlobalId?.value) globalId = String(line.GlobalId.value);
+      const objType = line?.ObjectType?.value
+        ? String(line.ObjectType.value).toUpperCase()
+        : '';
+      if (
+        ifcType === 'IFCFLOWSEGMENT' &&
+        (objType === 'IFCPIPESEGMENT' ||
+          objType === 'IFCDUCTSEGMENT' ||
+          objType === 'IFCCABLECARRIERSEGMENT')
+      ) {
+        ifcType = objType;
+      }
+    } catch {
+      // ignore
+    }
+    typeSet.add(ifcType);
+
+    const storeyInfo = elementToStorey.get(expressID);
+    const storeyName = storeyInfo?.name ?? 'Besorolatlan szint';
+    if (storeyInfo) {
+      const sc = storeyCounts.get(storeyInfo.name);
+      if (sc) sc.count += 1;
+    }
+
+    const fallbackColor = new THREE.Color(getIfcCategoryMeta(ifcType).defaultHex);
+    const elementMeshes: THREE.Mesh[] = [];
+
+    for (const placement of item.placements) {
+      if (!placement.hasColor) {
+        placement.r = fallbackColor.r;
+        placement.g = fallbackColor.g;
+        placement.b = fallbackColor.b;
+        placement.a =
+          ifcType === 'IFCWINDOW' || ifcType === 'IFCCURTAINWALL' ? 0.42 : 1.0;
+        placement.isTransparent = placement.a < 0.96;
+      }
+
+      if (placement.isTransparent) transparentPlacements.push(placement);
+      else opaquePlacements.push(placement);
+
+      const mesh = new THREE.Mesh(placement.geometry, _clashDummyMaterial);
+      mesh.matrixAutoUpdate = false;
+      mesh.matrix.copy(placement.matrix);
+      mesh.matrixWorld.copy(placement.matrix);
+      mesh.userData = {
+        modelId,
+        expressID,
+        ifcType,
+        name: elemName,
+        globalId,
+        storeyName,
+      };
+      elementMeshes.push(mesh);
+    }
+
+    elements.set(expressID, {
+      id: `${modelId}:${expressID}`,
+      modelId,
+      expressID,
+      ifcType,
+      name: elemName,
+      globalId,
+      storeyId: storeyInfo?.id ?? null,
+      storeyName,
+      meshes: elementMeshes,
+      renderInstances: [],
+      worldBox: new THREE.Box3(),
+      propertySets: psetLookup.get(expressID) ?? [],
+    });
+  }
+
+  api.CloseModel(modelID);
+
+  // Compute robust median anchor in Float64 (protects against EOV/UTM jitter and stray outlier markers)
+  let ownOffset = new THREE.Vector3(0, 0, 0);
+  if (rawCenterXs.length > 0 && !rawBox.isEmpty()) {
+    if (rawCenterXs.length > 10) {
+      const sortedX = [...rawCenterXs].sort((a, b) => a - b);
+      const sortedY = [...rawMinYs].sort((a, b) => a - b);
+      const sortedZ = [...rawCenterZs].sort((a, b) => a - b);
+      const mid = Math.floor(sortedX.length * 0.5);
+      const p10Y = Math.floor(sortedY.length * 0.1);
+      ownOffset = new THREE.Vector3(-sortedX[mid], -sortedY[p10Y], -sortedZ[mid]);
+    } else {
+      const rawCenter = new THREE.Vector3();
+      rawBox.getCenter(rawCenter);
+      ownOffset = new THREE.Vector3(
+        -rawCenter.x,
+        Number.isFinite(rawBox.min.y) ? -rawBox.min.y : 0,
+        -rawCenter.z
+      );
+    }
+  }
+
+  let appliedOffset: THREE.Vector3;
+  if (alignToSharedOrigin && sharedOffset) {
+    // Only share offset when the 2nd model's median anchor lands near the 1st model's centered origin.
+    // If one model uses survey coords (EOV/UTM) and the other uses local (0,0,0), auto-center the 2nd model
+    // instead of throwing it hundreds of kilometers away!
+    const anchorAfterShared = ownOffset.clone().negate().add(sharedOffset);
+    if (anchorAfterShared.length() <= 2500) {
+      appliedOffset = sharedOffset.clone();
+    } else {
+      appliedOffset = ownOffset;
+    }
+  } else {
+    appliedOffset = ownOffset;
+  }
+
+  // Apply site offset in Float64 directly to placement matrices & off-scene clash meshes
+  const applyOffsetToMatrix = (m: THREE.Matrix4) => {
+    m.elements[12] += appliedOffset.x;
+    m.elements[13] += appliedOffset.y;
+    m.elements[14] += appliedOffset.z;
+  };
+
+  for (const p of opaquePlacements) applyOffsetToMatrix(p.matrix);
+  for (const p of transparentPlacements) applyOffsetToMatrix(p.matrix);
+
+  const cxList: number[] = [];
+  const cyList: number[] = [];
+  const czList: number[] = [];
+
+  for (const record of elements.values()) {
+    record.worldBox.makeEmpty();
+    for (const mesh of record.meshes) {
+      applyOffsetToMatrix(mesh.matrix);
+      mesh.matrixWorld.copy(mesh.matrix);
+      if (mesh.geometry.boundingBox) {
+        _tempBox.copy(mesh.geometry.boundingBox).applyMatrix4(mesh.matrixWorld);
+        record.worldBox.union(_tempBox);
+      }
+    }
+    if (!record.worldBox.isEmpty()) {
+      record.worldBox.getCenter(_tempCenter);
+      cxList.push(_tempCenter.x);
+      cyList.push(_tempCenter.y);
+      czList.push(_tempCenter.z);
+    }
+  }
+
+  // Exclude extreme stray spatial outlier markers from modelWorldBox so camera Fit & grid stay tight on the building
+  const modelWorldBox = new THREE.Box3();
+  if (cxList.length >= 20) {
+    const sx = [...cxList].sort((a, b) => a - b);
+    const sy = [...cyList].sort((a, b) => a - b);
+    const sz = [...czList].sort((a, b) => a - b);
+    const p10 = (arr: number[]) => arr[Math.floor(arr.length * 0.1)];
+    const p50 = (arr: number[]) => arr[Math.floor(arr.length * 0.5)];
+    const p90 = (arr: number[]) => arr[Math.floor(arr.length * 0.9)];
+    const mx = p50(sx);
+    const my = p50(sy);
+    const mz = p50(sz);
+    const rx = Math.max(800, (p90(sx) - p10(sx)) * 12);
+    const ry = Math.max(400, (p90(sy) - p10(sy)) * 12);
+    const rz = Math.max(800, (p90(sz) - p10(sz)) * 12);
+
+    for (const record of elements.values()) {
+      if (record.worldBox.isEmpty()) continue;
+      record.worldBox.getCenter(_tempCenter);
+      if (
+        Math.abs(_tempCenter.x - mx) <= rx &&
+        Math.abs(_tempCenter.y - my) <= ry &&
+        Math.abs(_tempCenter.z - mz) <= rz
+      ) {
+        modelWorldBox.union(record.worldBox);
+      }
+    }
+  }
+  if (modelWorldBox.isEmpty()) {
+    for (const record of elements.values()) {
+      if (!record.worldBox.isEmpty()) {
+        modelWorldBox.union(record.worldBox);
+      }
+    }
+  }
+
+  const batches: ModelBatchEntry[] = [];
+  await buildBatchesForPlacements(
+    opaquePlacements,
+    false,
+    modelId,
+    elements,
+    group,
+    batches,
+    78,
+    12,
+    onProgress
+  );
+  await buildBatchesForPlacements(
+    transparentPlacements,
+    true,
+    modelId,
+    elements,
+    group,
+    batches,
+    90,
+    8,
+    onProgress
+  );
+
+  onProgress?.({
+    percent: 99,
+    stage: '3D nézet összeállítása...',
+  });
+
+  const model: LoadedIfcModel = {
+    id: modelId,
+    fileName,
+    fileSize: buffer.byteLength,
+    schema,
+    visible: true,
+    opacity: 1,
+    tintColor,
+    useTintColor: false,
+    elementCount: elements.size,
+    triangleCount: totalTriangles,
+    group,
+    worldBox: modelWorldBox,
+    batches,
+    elements,
+    types: Array.from(typeSet).sort(),
+    storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
+    // Avoid pinning multi-100MB raw text buffers in JS RAM when loading multiple huge models
+    rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+  };
+
+  return { model, modelOffset: appliedOffset };
+}

@@ -1,0 +1,6 @@
+{
+  "name": "BIMScope Viewer",
+  "description": "Keresztplatformos 3D IFC nézegető WASD navigációval, pontos méréssel, rétegkezeléssel és többfájlos ütközésvizsgálattal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

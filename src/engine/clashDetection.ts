@@ -1,0 +1,382 @@
+import * as THREE from 'three';
+import { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
+
+export type ClashTargetFilter =
+  | { kind: 'all' }
+  | { kind: 'model'; modelId: string }
+  | { kind: 'layer'; ifcType: string };
+
+export interface ClashRunOptions {
+  models: LoadedIfcModel[];
+  targetA: ClashTargetFilter;
+  targetB: ClashTargetFilter;
+  toleranceMm: number;
+  hiddenTypes: Set<string>;
+  hiddenStoreys: Set<string>;
+  visibleOnly: boolean;
+}
+
+const _vA0 = new THREE.Vector3();
+const _vA1 = new THREE.Vector3();
+const _vA2 = new THREE.Vector3();
+const _vB0 = new THREE.Vector3();
+const _vB1 = new THREE.Vector3();
+const _vB2 = new THREE.Vector3();
+const _triBoxA = new THREE.Box3();
+const _triBoxB = new THREE.Box3();
+const _triA = new THREE.Triangle();
+const _triB = new THREE.Triangle();
+const _edge1 = new THREE.Vector3();
+const _edge2 = new THREE.Vector3();
+const _segDir = new THREE.Vector3();
+const _segStart = new THREE.Vector3();
+const _rayHit = new THREE.Vector3();
+
+function matchesFilter(
+  model: LoadedIfcModel,
+  el: IfcElementRecord,
+  filter: ClashTargetFilter
+): boolean {
+  if (filter.kind === 'all') return true;
+  if (filter.kind === 'model') return model.id === filter.modelId;
+  return el.ifcType === filter.ifcType;
+}
+
+function isElementVisible(
+  model: LoadedIfcModel,
+  el: IfcElementRecord,
+  hiddenTypes: Set<string>,
+  hiddenStoreys: Set<string>
+): boolean {
+  if (!model.visible) return false;
+  if (hiddenTypes.has(el.ifcType)) return false;
+  if (hiddenStoreys.has(el.storeyName)) return false;
+  return true;
+}
+
+/**
+ * Checks whether segment (p0 -> p1) intersects triangle (t0, t1, t2)
+ */
+function segmentIntersectsTriangle(
+  p0: THREE.Vector3,
+  p1: THREE.Vector3,
+  t0: THREE.Vector3,
+  t1: THREE.Vector3,
+  t2: THREE.Vector3
+): boolean {
+  _segDir.subVectors(p1, p0);
+  const len = _segDir.length();
+  if (len < 1e-7) return false;
+  _segDir.divideScalar(len);
+
+  // Möller–Trumbore ray-triangle test
+  _edge1.subVectors(t1, t0);
+  _edge2.subVectors(t2, t0);
+  const pvec = new THREE.Vector3().crossVectors(_segDir, _edge2);
+  const det = _edge1.dot(pvec);
+  if (Math.abs(det) < 1e-7) return false;
+
+  const invDet = 1.0 / det;
+  _segStart.subVectors(p0, t0);
+  const u = _segStart.dot(pvec) * invDet;
+  if (u < -1e-4 || u > 1 + 1e-4) return false;
+
+  const qvec = new THREE.Vector3().crossVectors(_segStart, _edge1);
+  const v = _segDir.dot(qvec) * invDet;
+  if (v < -1e-4 || u + v > 1 + 1e-4) return false;
+
+  const t = _edge2.dot(qvec) * invDet;
+  return t >= -1e-4 && t <= len + 1e-4;
+}
+
+function trianglesIntersect(
+  a0: THREE.Vector3,
+  a1: THREE.Vector3,
+  a2: THREE.Vector3,
+  b0: THREE.Vector3,
+  b1: THREE.Vector3,
+  b2: THREE.Vector3
+): boolean {
+  if (
+    segmentIntersectsTriangle(a0, a1, b0, b1, b2) ||
+    segmentIntersectsTriangle(a1, a2, b0, b1, b2) ||
+    segmentIntersectsTriangle(a2, a0, b0, b1, b2) ||
+    segmentIntersectsTriangle(b0, b1, a0, a1, a2) ||
+    segmentIntersectsTriangle(b1, b2, a0, a1, a2) ||
+    segmentIntersectsTriangle(b2, b0, a0, a1, a2)
+  ) {
+    return true;
+  }
+  return false;
+}
+
+interface WorldTri {
+  p0: THREE.Vector3;
+  p1: THREE.Vector3;
+  p2: THREE.Vector3;
+  box: THREE.Box3;
+}
+
+function extractTrianglesInBox(
+  meshes: THREE.Mesh[],
+  clipBox: THREE.Box3,
+  maxTriangles = 6000
+): WorldTri[] {
+  const tris: WorldTri[] = [];
+  for (const mesh of meshes) {
+    const geom = mesh.geometry;
+    const posAttr = geom.getAttribute('position');
+    if (!posAttr) continue;
+    const indexAttr = geom.getIndex();
+    const matrix = mesh.matrixWorld;
+
+    const triCount = indexAttr
+      ? Math.floor(indexAttr.count / 3)
+      : Math.floor(posAttr.count / 3);
+
+    if (triCount > maxTriangles) {
+      // Fallback: sample stride for extremely dense curved meshes
+      const step = Math.ceil(triCount / maxTriangles);
+      for (let t = 0; t < triCount; t += step) {
+        const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+        const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+        const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+
+        const p0 = new THREE.Vector3().fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
+        const p1 = new THREE.Vector3().fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
+        const p2 = new THREE.Vector3().fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
+
+        const box = new THREE.Box3().setFromPoints([p0, p1, p2]);
+        if (box.intersectsBox(clipBox)) {
+          tris.push({ p0, p1, p2, box });
+        }
+      }
+      continue;
+    }
+
+    for (let t = 0; t < triCount; t++) {
+      const i0 = indexAttr ? indexAttr.getX(t * 3) : t * 3;
+      const i1 = indexAttr ? indexAttr.getX(t * 3 + 1) : t * 3 + 1;
+      const i2 = indexAttr ? indexAttr.getX(t * 3 + 2) : t * 3 + 2;
+
+      _vA0.fromBufferAttribute(posAttr, i0).applyMatrix4(matrix);
+      _vA1.fromBufferAttribute(posAttr, i1).applyMatrix4(matrix);
+      _vA2.fromBufferAttribute(posAttr, i2).applyMatrix4(matrix);
+
+      _triBoxA.makeEmpty();
+      _triBoxA.expandByPoint(_vA0);
+      _triBoxA.expandByPoint(_vA1);
+      _triBoxA.expandByPoint(_vA2);
+
+      if (_triBoxA.intersectsBox(clipBox)) {
+        tris.push({
+          p0: _vA0.clone(),
+          p1: _vA1.clone(),
+          p2: _vA2.clone(),
+          box: _triBoxA.clone(),
+        });
+      }
+    }
+  }
+  return tris;
+}
+
+function minDistanceBetweenPointsAndTri(
+  pts: THREE.Vector3[],
+  tri: WorldTri
+): number {
+  _triA.set(tri.p0, tri.p1, tri.p2);
+  let best = Infinity;
+  for (const p of pts) {
+    _triA.closestPointToPoint(p, _rayHit);
+    const d = p.distanceTo(_rayHit);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
+  const {
+    models,
+    targetA,
+    targetB,
+    toleranceMm,
+    hiddenTypes,
+    hiddenStoreys,
+    visibleOnly,
+  } = options;
+
+  const listA: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
+  const listB: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
+
+  for (const model of models) {
+    model.group.updateMatrixWorld(true);
+    for (const el of model.elements.values()) {
+      // Refresh worldBox to reflect any transform
+      el.worldBox.makeEmpty();
+      for (const m of el.meshes) {
+        m.updateWorldMatrix(true, false);
+        if (m.geometry.boundingBox) {
+          el.worldBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
+        }
+      }
+
+      if (visibleOnly && !isElementVisible(model, el, hiddenTypes, hiddenStoreys)) {
+        continue;
+      }
+      if (matchesFilter(model, el, targetA)) {
+        listA.push({ model, el });
+      }
+      if (matchesFilter(model, el, targetB)) {
+        listB.push({ model, el });
+      }
+    }
+  }
+
+  const toleranceM = Math.max(0, toleranceMm) / 1000;
+  // Minimum physical penetration (5 mm) to ignore flush adjacent wall/slab surface contacts
+  const flushIgnoreM = 0.005;
+
+  const clashes: ClashRecord[] = [];
+  const seenPairs = new Set<string>();
+  const expandedBoxA = new THREE.Box3();
+  const intersectBox = new THREE.Box3();
+  const clipBox = new THREE.Box3();
+
+  for (const itemA of listA) {
+    const boxA = itemA.el.worldBox;
+    if (boxA.isEmpty()) continue;
+
+    expandedBoxA.copy(boxA).expandByScalar(toleranceM);
+
+    for (const itemB of listB) {
+      if (itemA.el.id === itemB.el.id) continue;
+
+      const pairKey =
+        itemA.el.id < itemB.el.id
+          ? `${itemA.el.id}__${itemB.el.id}`
+          : `${itemB.el.id}__${itemA.el.id}`;
+      if (seenPairs.has(pairKey)) continue;
+
+      const boxB = itemB.el.worldBox;
+      if (boxB.isEmpty()) continue;
+
+      if (!expandedBoxA.intersectsBox(boxB)) continue;
+
+      // Exact physical box intersection (without tolerance expansion)
+      intersectBox.copy(boxA).intersect(boxB);
+      const hasBoxOverlap = !intersectBox.isEmpty();
+
+      let penetrationM = 0;
+      if (hasBoxOverlap) {
+        const size = new THREE.Vector3();
+        intersectBox.getSize(size);
+        penetrationM = Math.min(size.x, size.y, size.z);
+        // Ignore mere flush face contacts (< 5mm) when running pure hard clash (0mm)
+        if (toleranceM === 0 && penetrationM < flushIgnoreM) {
+          continue;
+        }
+      }
+
+      // Narrow phase: Triangle-level verification inside the overlapping clip region
+      clipBox.copy(expandedBoxA).intersect(boxB).expandByScalar(0.02);
+      const trisA = extractTrianglesInBox(itemA.el.meshes, clipBox);
+      const trisB = extractTrianglesInBox(itemB.el.meshes, clipBox);
+
+      if (trisA.length === 0 || trisB.length === 0) continue;
+
+      let confirmedHard = false;
+      let minClearance = Infinity;
+      const clashRegion = new THREE.Box3();
+
+      for (const tA of trisA) {
+        for (const tB of trisB) {
+          if (tA.box.intersectsBox(tB.box)) {
+            if (trianglesIntersect(tA.p0, tA.p1, tA.p2, tB.p0, tB.p1, tB.p2)) {
+              confirmedHard = true;
+              const overlap = tA.box.clone().intersect(tB.box);
+              clashRegion.union(overlap);
+            }
+          }
+          if (!confirmedHard && toleranceM > 0) {
+            const d1 = minDistanceBetweenPointsAndTri([tA.p0, tA.p1, tA.p2], tB);
+            const d2 = minDistanceBetweenPointsAndTri([tB.p0, tB.p1, tB.p2], tA);
+            const d = Math.min(d1, d2);
+            if (d < minClearance) minClearance = d;
+            if (d <= toleranceM) {
+              clashRegion.union(tA.box.clone().expandByScalar(0.02));
+            }
+          }
+        }
+        if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 4000) {
+          break;
+        }
+      }
+
+      // Also check complete containment (when small element B is completely inside solid element A without edge crossing)
+      if (!confirmedHard && hasBoxOverlap && penetrationM > flushIgnoreM) {
+        // Test ray from center of intersectBox against A and B
+        const center = new THREE.Vector3();
+        intersectBox.getCenter(center);
+        const insideA = boxA.containsPoint(center);
+        const insideB = boxB.containsPoint(center);
+        if (insideA && insideB && trisA.length > 0 && trisB.length > 0) {
+          confirmedHard = true;
+          clashRegion.copy(intersectBox);
+        }
+      }
+
+      if (!confirmedHard && (toleranceM === 0 || minClearance > toleranceM)) {
+        continue;
+      }
+
+      seenPairs.add(pairKey);
+
+      const finalBox = !clashRegion.isEmpty()
+        ? clashRegion
+        : !intersectBox.isEmpty()
+          ? intersectBox
+          : clipBox;
+
+      const center = new THREE.Vector3();
+      finalBox.getCenter(center);
+
+      const penMm = confirmedHard
+        ? Math.max(1, Math.round(penetrationM * 1000))
+        : -Math.round(minClearance * 1000);
+
+      clashes.push({
+        id: pairKey,
+        index: 0,
+        severity: confirmedHard ? 'hard' : 'clearance',
+        status: 'open',
+        modelAId: itemA.model.id,
+        modelAName: itemA.model.fileName,
+        elementAExpressID: itemA.el.expressID,
+        elementAName: itemA.el.name,
+        elementAType: itemA.el.ifcType,
+        modelBId: itemB.model.id,
+        modelBName: itemB.model.fileName,
+        elementBExpressID: itemB.el.expressID,
+        elementBName: itemB.el.name,
+        elementBType: itemB.el.ifcType,
+        intersectionCenter: [center.x, center.y, center.z],
+        intersectionMin: [finalBox.min.x, finalBox.min.y, finalBox.min.z],
+        intersectionMax: [finalBox.max.x, finalBox.max.y, finalBox.max.z],
+        penetrationMm: penMm,
+        storeyName: itemA.el.storeyName || itemB.el.storeyName,
+      });
+    }
+  }
+
+  clashes.sort((a, b) => {
+    if (a.severity !== b.severity) return a.severity === 'hard' ? -1 : 1;
+    return b.penetrationMm - a.penetrationMm;
+  });
+
+  clashes.forEach((c, idx) => {
+    c.index = idx + 1;
+  });
+
+  return clashes;
+}

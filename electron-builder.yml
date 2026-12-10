@@ -1,0 +1,54 @@
+appId: com.bimscope.viewer
+productName: BIMScope Viewer
+copyright: Copyright © 2026 BIMScope Viewer Contributors
+directories:
+  output: release
+  buildResources: electron
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+  icon: electron/icon.png
+
+nsis:
+  artifactName: BIMScope-Viewer-${version}-win-${arch}-Setup.${ext}
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+
+portable:
+  artifactName: BIMScope-Viewer-${version}-win-${arch}-Portable.${ext}
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - x64
+        - arm64
+  category: public.app-category.graphics-design
+  icon: electron/icon.png
+  artifactName: BIMScope-Viewer-${version}-mac-${arch}.${ext}
+
+linux:
+  maintainer: BIMScope Viewer Contributors <noreply@bimscope.dev>
+  target:
+    - target: AppImage
+      arch:
+        - x64
+    - target: deb
+      arch:
+        - x64
+  category: Engineering
+  icon: electron/icon.png
+  artifactName: BIMScope-Viewer-${version}-linux-${arch}.${ext}

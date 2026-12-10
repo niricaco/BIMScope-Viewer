@@ -1,0 +1,28 @@
+name: Hibajelentés (Bug Report)
+description: Hiba vagy IFC betöltési probléma bejelentése
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Mi történt?
+      description: Írd le röviden a hibát és a várt működést.
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform / Indító típusa
+      options:
+        - Windows (.exe Setup / Portable)
+        - macOS (.dmg)
+        - Linux (.AppImage / .deb)
+        - Böngésző / PWA
+    validations:
+      required: true
+  - type: input
+    id: ifc_schema
+    attributes:
+      label: IFC fájl verzió (ha releváns)
+      placeholder: "pl. IFC2X3 vagy IFC4 (Archicad / Revit / Tekla)"
