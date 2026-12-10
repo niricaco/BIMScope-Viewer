@@ -9,11 +9,18 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [ ] **Performance tests with large (200–300 MB) models:** measure and document load time, memory use and FPS.
 
 ## 2. Usability
-- [ ] **English user interface** (with Hungarian kept as a second language).
+- [ ] **English user interface** with a language switcher (English default, Hungarian kept as second language).
+- [ ] **Saved viewpoints:** store and restore camera positions and section-plane setups per workspace.
+- [ ] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
 
-## 3. Community feedback
+## 3. File formats
+- [ ] **Open mesh formats** next to IFC: glTF / GLB, OBJ, STL, FBX, 3MF, DAE (via Three.js loaders, local only).
+- [ ] **IFC 4.3 (infrastructure)** loading check with `web-ifc` and sample files (roads, bridges, rail).
+- [ ] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`, `.dwg`) suggesting an IFC export.
+
+## 4. Community feedback
 - [ ] Collect bug reports and feature requests via GitHub Issues.
 - [ ] Refine the core viewer features (navigation, sections, measurement, layers, clash detection) based on feedback.
 
-## 4. Editions
+## 5. Editions
 BIMScope Viewer stays open source. An optional, separate **Pro / Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.
