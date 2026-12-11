@@ -76,3 +76,33 @@ test('click selects an element and Esc deselects it', async ({ page }) => {
   await page.keyboard.press('Escape');
   await expect(page.getByText('RedBox')).toHaveCount(0);
 });
+
+test('properties live in their own panel next to the Layers tab', async ({ page }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await page.getByRole('button', { name: 'Layers', exact: true }).first().click();
+  await page.waitForTimeout(1500);
+  const b = await canvasBox(page);
+  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  await expect(page.getByTestId('properties-panel')).toBeVisible({ timeout: 5_000 });
+  // the sidebar still shows the Layers tab content
+  await expect(page.getByText('IfcMesh').first()).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('properties-panel')).toHaveCount(0);
+});
+
+test('sidebar can be resized by dragging its edge', async ({ page }) => {
+  const sep = page.getByRole('separator');
+  await sep.hover({ trial: true }); // waits until the startup overlay is gone and the handle is clickable
+  const aside = page.locator('aside').first();
+  const before = (await aside.boundingBox())!.width;
+  const sb = (await sep.boundingBox())!;
+  await page.mouse.move(sb.x + sb.width / 2, sb.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(sb.x + sb.width / 2 + 120, sb.y + 200, { steps: 5 });
+  await page.mouse.up();
+  const after = (await aside.boundingBox())!.width;
+  expect(after).toBeGreaterThan(before + 80);
+  await page.reload();
+  expect((await page.locator('aside').first().boundingBox())!.width).toBeGreaterThan(before + 80);
+});

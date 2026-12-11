@@ -12,7 +12,8 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { buildLabel } from './buildInfo';
-import { InspectorPanel } from './components/InspectorPanel';
+import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
+import { PropertiesPanel } from './components/PropertiesPanel';
 import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
@@ -95,6 +96,22 @@ export default function App() {
 
   // Inspector & Dock
   const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [sidebarWidth, setSidebarWidthState] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem('bimscope_sidebar_width'));
+      return v > 0 ? clampSidebarWidth(v) : SIDEBAR_DEFAULT_WIDTH;
+    } catch {
+      return SIDEBAR_DEFAULT_WIDTH;
+    }
+  });
+  const setSidebarWidth = useCallback((w: number) => {
+    setSidebarWidthState(w);
+    try {
+      localStorage.setItem('bimscope_sidebar_width', String(w));
+    } catch {
+      // ignore
+    }
+  }, []);
   const [activeTab, setActiveTab] = useState<InspectorTab>('models');
   const [dockCollapsed, setDockCollapsed] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -971,10 +988,6 @@ export default function App() {
 
   const handleSelectElement = useCallback((elem: IfcElementRecord | null) => {
     setSelectedElement(elem);
-    if (elem) {
-      setActiveTab('properties');
-      setInspectorOpen(true);
-    }
   }, []);
 
   const openInspectorTab = (tab: InspectorTab) => {
@@ -1173,15 +1186,8 @@ export default function App() {
           }
           onClearMeasurements={() => setMeasurements([])}
           onFocusMeasurement={handleFocusMeasurement}
-          selectedElement={selectedElement}
-          onFocusSelectedElement={() => {
-            if (selectedElement && !selectedElement.worldBox.isEmpty()) {
-              issueCameraCommand({
-                type: 'focus-box',
-                box: selectedElement.worldBox,
-              });
-            }
-          }}
+          width={sidebarWidth}
+          onWidthChange={setSidebarWidth}
         />
 
         {/* 3D Viewport Area */}
@@ -1218,6 +1224,19 @@ export default function App() {
             onPointerLockChange={setPointerLocked}
             onWalkSpeedChange={setWalkSpeed}
           />
+
+          {selectedElement && (
+            <PropertiesPanel
+              element={selectedElement}
+              unitSystem={unitSystem}
+              onFocus={() => {
+                if (!selectedElement.worldBox.isEmpty()) {
+                  issueCameraCommand({ type: 'focus-box', box: selectedElement.worldBox });
+                }
+              }}
+              onClose={() => setSelectedElement(null)}
+            />
+          )}
 
           {/* Reopen Inspector Button when collapsed */}
           {!inspectorOpen && (

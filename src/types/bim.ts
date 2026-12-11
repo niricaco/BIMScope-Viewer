@@ -4,7 +4,7 @@ export type NavMode = 'orbit' | 'walk';
 export type ActiveTool = 'select' | 'measure';
 export type UnitSystem = 'm' | 'cm' | 'mm';
 export type CameraPreset = 'iso' | 'top' | 'front' | 'right' | 'fit';
-export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'properties' | 'views';
+export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'views';
 export type SectionAxis = 'y' | 'x' | 'z';
 
 export interface SectionPlaneState {

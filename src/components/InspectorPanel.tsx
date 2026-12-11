@@ -13,7 +13,6 @@ import {
   Palette,
   Pencil,
   Ruler,
-  SlidersHorizontal,
   Trash2,
   X,
 } from 'lucide-react';
@@ -21,7 +20,6 @@ import { defaultCategoryHex } from '../utils/categoryColors';
 import {
   ClashRecord,
   ClashStatus,
-  IfcElementRecord,
   InspectorTab,
   LoadedIfcModel,
   MeasurementRecord,
@@ -112,8 +110,8 @@ interface InspectorPanelProps {
   onFocusMeasurement: (m: MeasurementRecord) => void;
 
   // Selected Element
-  selectedElement: IfcElementRecord | null;
-  onFocusSelectedElement: () => void;
+  width: number;
+  onWidthChange: (w: number) => void;
 }
 
 function encodeFilterValue(f: ClashTargetFilter): string {
@@ -168,6 +166,11 @@ const ThrottledColorInput: React.FC<{
     />
   );
 };
+
+export const SIDEBAR_DEFAULT_WIDTH = 340;
+export const SIDEBAR_MIN_WIDTH = 280;
+export const clampSidebarWidth = (w: number) =>
+  Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(w, 720, window.innerWidth * 0.6)));
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
@@ -238,8 +241,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onDeleteMeasurement,
     onClearMeasurements,
     onFocusMeasurement,
-    selectedElement,
-    onFocusSelectedElement,
+    width,
+    onWidthChange,
   } = props;
 
   const [viewpointDraft, setViewpointDraft] = React.useState('');
@@ -284,16 +287,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     return Array.from(map.values()).sort((a, b) => a.elevation - b.elevation);
   }, [models]);
 
-  const selectedDims = useMemo(() => {
-    if (!selectedElement || selectedElement.worldBox.isEmpty()) return null;
-    const { min, max } = selectedElement.worldBox;
-    return {
-      x: Math.abs(max.x - min.x),
-      y: Math.abs(max.y - min.y),
-      z: Math.abs(max.z - min.z),
-    };
-  }, [selectedElement]);
-
   if (!open) return null;
 
   const tabs: { id: InspectorTab; label: string; count?: number }[] = [
@@ -302,11 +295,35 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     { id: 'views', label: t.inspector.viewsTab, count: viewpoints.length },
     { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
     { id: 'measure', label: t.inspector.measureTab, count: measurements.length },
-    { id: 'properties', label: t.inspector.elementTab },
   ];
 
   return (
-    <aside className="w-[340px] max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20">
+    <aside
+      style={{ width }}
+      className="relative max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
+    >
+      {/* Drag handle to resize the sidebar (double-click resets) */}
+      <div
+        role="separator"
+        aria-orientation="vertical"
+        onDoubleClick={() => onWidthChange(SIDEBAR_DEFAULT_WIDTH)}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          const startX = e.clientX;
+          const startW = width;
+          const move = (ev: PointerEvent) =>
+            onWidthChange(clampSidebarWidth(startW + ev.clientX - startX));
+          const up = () => {
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+            document.body.style.cursor = '';
+          };
+          document.body.style.cursor = 'col-resize';
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        }}
+        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
+      />
       {/* Tab Bar */}
       <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
         <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
@@ -1022,89 +1039,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
           </div>
         )}
 
-        {/* 5. ELEMENT PROPERTIES TAB */}
-        {activeTab === 'properties' && (
-          <div className="space-y-4">
-            {!selectedElement ? (
-              <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
-                <SlidersHorizontal className="w-7 h-7 text-slate-500 mx-auto" />
-                <div className="text-xs font-medium text-slate-300">
-                  {lang === 'hu' ? 'Nincs kijelölt elem' : 'No element selected'}
-                </div>
-                <p className="text-xs text-slate-400">
-                  {t.inspector.selectElementPrompt}
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <div className="flex items-start justify-between gap-2 pb-3 border-b border-white/[0.08]">
-                  <div className="min-w-0">
-                    <div className="text-sm font-semibold text-white break-words">
-                      {selectedElement.name}
-                    </div>
-                    <div className="text-xs text-sky-400 mt-0.5">
-                      {getIfcCategoryLabel(selectedElement.ifcType, lang)}
-                    </div>
-                  </div>
-                  <button
-                    onClick={onFocusSelectedElement}
-                    className="px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 flex items-center gap-1 shrink-0"
-                  >
-                    <Crosshair className="w-3.5 h-3.5" />
-                    <span>{t.inspector.focus}</span>
-                  </button>
-                </div>
-
-                <div className="space-y-2 text-xs">
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-400">{t.inspector.storey}</span>
-                    <span className="text-slate-200 text-right">{selectedElement.storeyName}</span>
-                  </div>
-                  <div className="flex justify-between gap-2">
-                    <span className="text-slate-400">ExpressID</span>
-                    <span className="font-mono tabular-nums text-slate-200">
-                      #{selectedElement.expressID}
-                    </span>
-                  </div>
-                  {selectedElement.globalId && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">{t.inspector.guid}</span>
-                      <span className="font-mono text-[11px] text-slate-300 truncate max-w-[190px]">
-                        {selectedElement.globalId}
-                      </span>
-                    </div>
-                  )}
-                  {selectedDims && (
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">{t.inspector.dimensions}</span>
-                      <span className="font-mono tabular-nums text-slate-200">
-                        {formatDistance(selectedDims.x, unitSystem)} ×{' '}
-                        {formatDistance(selectedDims.z, unitSystem)} ×{' '}
-                        {formatDistance(selectedDims.y, unitSystem)}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {selectedElement.propertySets.map((pset, i) => (
-                  <div key={i} className="pt-3 border-t border-white/[0.08] space-y-2">
-                    <div className="text-xs font-semibold text-slate-200">{pset.name}</div>
-                    <div className="space-y-1.5">
-                      {pset.properties.map((p, j) => (
-                        <div key={j} className="flex justify-between gap-2 text-xs">
-                          <span className="text-slate-400 truncate">{p.name}</span>
-                          <span className="text-slate-200 font-mono tabular-nums text-right">
-                            {p.value}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        )}
       </div>
     </aside>
   );

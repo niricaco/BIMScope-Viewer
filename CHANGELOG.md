@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.4.0] - 2026-12-11
+
+- **Resizable sidebar.** Drag the right edge of the sidebar to widen it (double-click resets); the width is remembered.
+- **Separate Properties panel.** The selected element's properties now appear in their own collapsible panel on the right of the 3D view instead of a sidebar tab, so the selection and the Layers tab (visibility, recolouring) are visible at the same time. The old "Element" tab is removed.
+
 ## [1.3.1] - 2026-12-11
 
 - **Measurement lines are easier to see.** Measurement lines and endpoint crosses are drawn with a dark outline and a bright core, always on top, so they stand out on any background.
