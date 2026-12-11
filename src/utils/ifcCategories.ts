@@ -53,6 +53,10 @@ export function getIfcCategoryLabel(ifcType: string, lang: 'en' | 'hu' = 'en'): 
   const upper = ifcType.toUpperCase();
   const meta = IFC_CATEGORY_MAP[upper];
   // Non-IFC layers (e.g. CAD drawing layers) keep their original name.
+  if (ifcType.startsWith('cad:')) {
+    const sep = ifcType.indexOf('|');
+    return `${ifcType.slice(sep + 1)} · ${ifcType.slice(4, sep)}`;
+  }
   if (!meta && !upper.startsWith('IFC')) return ifcType;
   if (meta) {
     const label = lang === 'hu' ? meta.labelHu : meta.labelEn;

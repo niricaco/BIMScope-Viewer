@@ -26,6 +26,8 @@ export type CadWorkerResponse =
       insUnits: number;
       entityCount: number;
       skipped: Record<string, number>;
+      /** True when the drawing exceeded the segment limit and the rest was dropped. */
+      truncated: boolean;
     }
   | { type: 'error'; message: string };
 
@@ -111,9 +113,34 @@ function aciToRgb(i: number): [number, number, number] {
   return [229, 231, 235];
 }
 
+/** Growable Float32Array (doubles when full): 4 bytes per value instead of 8 for number[]. */
+class FBuf {
+  arr = new Float32Array(4096);
+  n = 0;
+  push6(a: number, b: number, c: number, d: number, e: number, f: number) {
+    if (this.n + 6 > this.arr.length) {
+      const bigger = new Float32Array(this.arr.length * 2);
+      bigger.set(this.arr);
+      this.arr = bigger;
+    }
+    const x = this.arr;
+    const i = this.n;
+    x[i] = a;
+    x[i + 1] = b;
+    x[i + 2] = c;
+    x[i + 3] = d;
+    x[i + 4] = e;
+    x[i + 5] = f;
+    this.n += 6;
+  }
+  finish(): Float32Array {
+    return this.arr.slice(0, this.n);
+  }
+}
+
 interface LayerBuf {
-  pos: number[];
-  col: number[];
+  pos: FBuf;
+  col: FBuf;
 }
 
 interface Ctx {
@@ -122,7 +149,8 @@ interface Ctx {
   parentColor?: [number, number, number];
 }
 
-const MAX_SEGMENTS = 12_000_000;
+// 4M segments = ~96 MB of Float32 data (positions + colours) inside the worker
+const MAX_SEGMENTS = 4_000_000;
 const ARC_STEP = Math.PI / 36; // 5 degrees
 
 function post(msg: CadWorkerResponse, transfer?: Transferable[]) {
@@ -164,23 +192,27 @@ async function convert(req: CadWorkerRequest) {
   const layers = new Map<string, LayerBuf>();
   const skipped: Record<string, number> = {};
   let segmentCount = 0;
+  let truncated = false;
   let entityCount = 0;
 
   const seg = (layer: string, rgb: [number, number, number], m: Mat, a: Vec3, b: Vec3) => {
-    if (segmentCount >= MAX_SEGMENTS) return;
+    if (segmentCount >= MAX_SEGMENTS) {
+      truncated = true;
+      return;
+    }
     let buf = layers.get(layer);
     if (!buf) {
-      buf = { pos: [], col: [] };
+      buf = { pos: new FBuf(), col: new FBuf() };
       layers.set(layer, buf);
     }
     const p = apply(m, a.x, a.y, a.z);
     const q = apply(m, b.x, b.y, b.z);
     // CAD Z-up -> three.js Y-up
-    buf.pos.push(p.x, p.z, -p.y, q.x, q.z, -q.y);
+    buf.pos.push6(p.x, p.z, -p.y, q.x, q.z, -q.y);
     const r = rgb[0] / 255;
     const g = rgb[1] / 255;
     const bl = rgb[2] / 255;
-    buf.col.push(r, g, bl, r, g, bl);
+    buf.col.push6(r, g, bl, r, g, bl);
     segmentCount++;
   };
 
@@ -394,15 +426,15 @@ async function convert(req: CadWorkerRequest) {
   const out: CadLayerResult[] = [];
   const transfer: Transferable[] = [];
   for (const [name, buf] of layers) {
-    if (buf.pos.length === 0) continue;
-    const positions = new Float32Array(buf.pos);
-    const colors = new Float32Array(buf.col);
+    if (buf.pos.n === 0) continue;
+    const positions = buf.pos.finish();
+    const colors = buf.col.finish();
     out.push({ name, positions, colors });
     transfer.push(positions.buffer, colors.buffer);
   }
   const header = db.header as unknown as { INSUNITS?: number } | undefined;
   post(
-    { type: 'done', layers: out, insUnits: header?.INSUNITS ?? 0, entityCount, skipped },
+    { type: 'done', layers: out, insUnits: header?.INSUNITS ?? 0, entityCount, skipped, truncated },
     transfer
   );
 }

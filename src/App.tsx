@@ -280,6 +280,7 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+            if (res.notice) setErrorMsg(res.notice);
           } else if (lowerName.endsWith('.skp')) {
             setLoadingState({
               title,
@@ -1523,6 +1524,39 @@ export default function App() {
               >
                 {t.help.sourceCode} ↗
               </a>
+              <div className="pt-2 text-xs font-semibold text-slate-200">{t.help.thirdPartyTitle}</div>
+              <p>
+                LibreDWG (GPL-3.0-or-later) — .dwg / .dxf import ·{' '}
+                <a
+                  href="https://github.com/LibreDWG/libredwg"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  {t.help.sourceCode} ↗
+                </a>{' '}
+                ·{' '}
+                <a
+                  href="https://github.com/niricaco/BIMScope-Viewer/blob/main/LICENSES/GPL-3.0.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  GPL-3.0 ↗
+                </a>
+              </p>
+              <p>
+                OpenSKP (MIT) — .skp import ·{' '}
+                <a
+                  href="https://github.com/iamahsanmehmood/openskp"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  {t.help.sourceCode} ↗
+                </a>
+              </p>
+              <p>{t.help.thirdPartyNote}</p>
             </div>
           </div>
         </div>

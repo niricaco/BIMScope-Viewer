@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { IfcElementRecord, IfcPropertyItem, LoadedIfcModel } from '../types/bim';
 import { MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { Language } from '../i18n/LanguageContext';
+import { en } from '../i18n/en';
+import { hu } from '../i18n/hu';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
 // Drawing units ($INSUNITS) -> metres
@@ -38,25 +40,40 @@ export async function parseCadFile(
   alignToSharedOrigin: boolean,
   lang: Language = 'en',
   onProgress?: (p: CadProgress) => void
-): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3 }> {
+): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }> {
+  const t = lang === 'hu' ? hu : en;
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const copy = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
 
   const result = await new Promise<Extract<CadWorkerResponse, { type: 'done' }>>((resolve, reject) => {
     const worker = new Worker(new URL('./cadWorker.ts', import.meta.url), { type: 'module' });
+    // A malformed drawing must never keep the loading screen up forever.
+    const timer = setTimeout(() => {
+      worker.terminate();
+      reject(new Error(t.error.cadTimeout));
+    }, 120_000);
+    const settle = () => clearTimeout(timer);
+    worker.onmessageerror = () => {
+      settle();
+      worker.terminate();
+      reject(new Error(t.error.cadFailed));
+    };
     worker.onmessage = (ev: MessageEvent<CadWorkerResponse>) => {
       const msg = ev.data;
       if (msg.type === 'progress') {
         onProgress?.({ percent: msg.percent, stage: msg.stage });
       } else if (msg.type === 'done') {
+        settle();
         worker.terminate();
         resolve(msg);
       } else {
+        settle();
         worker.terminate();
         reject(new Error(msg.message));
       }
     };
     worker.onerror = (e) => {
+      settle();
       worker.terminate();
       reject(new Error(e.message || 'CAD worker failed'));
     };
@@ -110,7 +127,9 @@ export async function parseCadFile(
     const lines = new THREE.LineSegments(geom, mat);
     lines.scale.setScalar(unit);
     lines.position.copy(appliedOffset);
-    lines.userData = { cadLayer: l.name };
+    // Internal layer key is prefixed with the file name so equal layer names in two drawings stay independent
+    const layerKey = `cad:${fileName}|${l.name}`;
+    lines.userData = { cadLayer: layerKey };
     lines.raycast = () => {};
     group.add(lines);
 
@@ -131,7 +150,7 @@ export async function parseCadFile(
       id: `${modelId}:${id}`,
       modelId,
       expressID: id,
-      ifcType: l.name,
+      ifcType: layerKey,
       name: l.name,
       globalId: `cad_${id}`,
       storeyId: null,
@@ -141,7 +160,7 @@ export async function parseCadFile(
       worldBox: box,
       propertySets: [{ name: lang === 'hu' ? 'CAD réteg' : 'CAD layer', properties: props }],
     });
-    types.push(l.name);
+    types.push(layerKey);
   }
 
   const model: LoadedIfcModel = {
@@ -163,5 +182,14 @@ export async function parseCadFile(
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
-  return { model, modelOffset: appliedOffset };
+  // Tell the user what is not shown (text, hatches, ... or a truncated huge drawing)
+  const skippedList = Object.entries(result.skipped)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 6)
+    .map(([k, v]) => `${k} ×${v}`)
+    .join(', ');
+  const parts: string[] = [];
+  if (skippedList) parts.push(`${t.error.cadSkipped} ${skippedList}`);
+  if (result.truncated) parts.push(t.error.cadTruncated);
+  return { model, modelOffset: appliedOffset, notice: parts.length ? `${fileName}: ${parts.join(' ')}` : undefined };
 }

@@ -107,7 +107,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 - **3D Renderelés**: Three.js (PBR `RoomEnvironment`, Shadow Map, Clipping Plane, Raycasting)
 - **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4/IFC4X3 parser)
 - **SketchUp olvasás**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, visszafejtett olvasó, helyben fut)
-- **DWG / DXF olvasás**: [LibreDWG](https://github.com/LibreDWG/libredwg) WebAssembly-re fordítva (GPL-3.0-or-later, `@mlightcad/libredwg-web` csomaggal)
+- **DWG / DXF olvasás**: [LibreDWG](https://github.com/LibreDWG/libredwg) WebAssembly-re fordítva (GPL-3.0-or-later, `@mlightcad/libredwg-web` csomaggal); licenc: [LICENSES/GPL-3.0.txt](./LICENSES/GPL-3.0.txt), lásd [NOTICE](./NOTICE)
 - **Asztali és Offline réteg**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 
 ---

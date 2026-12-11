@@ -1659,7 +1659,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       for (const child of model.group.children) {
         const cadLayer = child.userData.cadLayer as string | undefined;
         if (cadLayer === undefined) continue;
-        child.visible = !hiddenTypes.has(cadLayer);
+        child.visible = !hiddenTypes.has(cadLayer) && !hiddenStoreys.has(model.storeys[0]?.name ?? '');
         const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
         const changed = (lm.clippingPlanes?.length ?? 0) !== ref.activeClipPlanes.length;
         lm.clippingPlanes = ref.activeClipPlanes;

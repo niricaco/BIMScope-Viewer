@@ -107,7 +107,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 - **3D rendering**: Three.js (PBR `RoomEnvironment`, shadow maps, clipping planes, raycasting)
 - **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 / IFC4X3 parser)
 - **SketchUp reading**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, reverse-engineered parser, runs locally)
-- **DWG / DXF reading**: [LibreDWG](https://github.com/LibreDWG/libredwg) compiled to WebAssembly (GPL-3.0-or-later, via `@mlightcad/libredwg-web`)
+- **DWG / DXF reading**: [LibreDWG](https://github.com/LibreDWG/libredwg) compiled to WebAssembly (GPL-3.0-or-later, via `@mlightcad/libredwg-web`); licence text: [LICENSES/GPL-3.0.txt](./LICENSES/GPL-3.0.txt), see [NOTICE](./NOTICE)
 - **Desktop & offline**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 
 ---
