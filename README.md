@@ -26,7 +26,7 @@
 
 ---
 
-**BIMScope Viewer** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3 and IFC4) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
+**BIMScope Viewer** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3, IFC4 and IFC4X3) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
 
 > The user interface supports both English (default) and Hungarian with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
 
@@ -104,7 +104,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D rendering**: Three.js (PBR `RoomEnvironment`, shadow maps, clipping planes, raycasting)
-- **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 parser)
+- **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 / IFC4X3 parser)
 - **Desktop & offline**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 
 ---

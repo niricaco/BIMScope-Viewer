@@ -26,7 +26,7 @@
 
 ---
 
-A **BIMScope Viewer** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3 és IFC4) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
+A **BIMScope Viewer** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3, IFC4 és IFC4X3) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
 
 > A felhasználói felület angol (alapértelmezett) és magyar nyelvet is támogat, a felső sávban található nyelvváltóval.
 
@@ -104,7 +104,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D Renderelés**: Three.js (PBR `RoomEnvironment`, Shadow Map, Clipping Plane, Raycasting)
-- **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4 parser)
+- **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4/IFC4X3 parser)
 - **Asztali és Offline réteg**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 
 ---
