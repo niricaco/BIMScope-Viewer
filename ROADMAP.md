@@ -1,6 +1,6 @@
 # BIMScope Viewer — Roadmap
 
-This document outlines the technical direction of the open-source (MIT) BIMScope Viewer.
+This document outlines the technical direction of the open-source (AGPL-3.0-or-later) BIMScope Viewer.
 Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 1. Releases & quality

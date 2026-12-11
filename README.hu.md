@@ -18,7 +18,7 @@
       <img src="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
     </a>
     <a href="./LICENSE">
-      <img src="https://img.shields.io/badge/License-MIT-10b981.svg" alt="MIT License" />
+      <img src="https://img.shields.io/badge/License-AGPL--3.0-10b981.svg" alt="AGPL-3.0 License" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20PWA-334155.svg" alt="Platforms" />
   </p>
@@ -111,7 +111,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 
 ## Közreműködés és Támogatás
 
-Ez a projekt az [MIT Licenc](./LICENSE) alatt nyílt forráskódú — bárki szabadon használhatja magán- és céges projektekhez is.
+Ez a projekt az [AGPL-3.0-or-later licenc](./LICENSE) alatt nyílt forráskódú. Szabadon használhatod, módosíthatod és terjesztheted, céges projektekhez is, de a módosított változatokat, a hálózati szolgáltatásként futtatottakat is beleértve, ugyanezzel a licenccel, forráskóddal együtt kell közreadni. Az attribúció szabályait a [NOTICE](./NOTICE) fájl tartalmazza. A "BIMScope" nevet és logót a licenc nem fedi, használatukhoz engedély kell.
 - Hibajelentéshez és fejlesztési ötletekhez használd a [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) felületet.
 - Fejlesztői irányelvek a [CONTRIBUTING.md](./CONTRIBUTING.md) fájlban találhatók (angolul).
 - **Támogatás**: Ha hasznosnak találod a projektet, egy **GitHub Csillaggal (Star)** már most támogathatod — a közvetlen támogatási link később kerül hozzáadásra.

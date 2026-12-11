@@ -1,6 +1,6 @@
 appId: com.bimscope.viewer
 productName: BIMScope Viewer
-copyright: Copyright © 2026 BIMScope Viewer Contributors
+copyright: Copyright © 2026 Peter Kubis
 directories:
   output: release
   buildResources: electron
@@ -41,7 +41,7 @@ mac:
   artifactName: BIMScope-Viewer-${version}-mac-${arch}.${ext}
 
 linux:
-  maintainer: BIMScope Viewer Contributors <noreply@bimscope.dev>
+  maintainer: Peter Kubis <noreply@bimscope.dev>
   target:
     - target: AppImage
       arch:

@@ -18,7 +18,7 @@
       <img src="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
     </a>
     <a href="./LICENSE">
-      <img src="https://img.shields.io/badge/License-MIT-10b981.svg" alt="MIT License" />
+      <img src="https://img.shields.io/badge/License-AGPL--3.0-10b981.svg" alt="AGPL-3.0 License" />
     </a>
     <img src="https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20PWA-334155.svg" alt="Platforms" />
   </p>
@@ -111,7 +111,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 
 ## Contributing & support
 
-This project is open source under the [MIT License](./LICENSE) — free for personal and commercial use.
+This project is open source under the [GNU Affero General Public License v3.0 or later](./LICENSE) (AGPL-3.0-or-later). You may use, modify and distribute it, including commercially, but modified versions, including versions run as a network service, must be released under the same license with their source code. See [NOTICE](./NOTICE) for the attribution requirements. The name "BIMScope" and its logo are not covered by the license and require permission to use.
 - Report bugs and suggest features in [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) (English or Hungarian).
 - Developer guidelines: [CONTRIBUTING.md](./CONTRIBUTING.md).
 - **Support**: if you find the project useful, a **GitHub Star** already helps — a direct support link will be added later.

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- **License change: MIT → AGPL-3.0-or-later.** Copyright holder: Peter Kubis. Attribution rules are in [NOTICE](./NOTICE); the "BIMScope" name and logo are not licensed.
+
 ## v1.0.0 — First open-source release
 
 - **Multi-file IFC2X3 / IFC4 support**: local WebAssembly (`web-ifc`) parsing with shared coordinate alignment.
