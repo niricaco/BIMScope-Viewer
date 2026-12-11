@@ -13,6 +13,7 @@ import { BottomDock } from './components/BottomDock';
 import { InspectorPanel } from './components/InspectorPanel';
 import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
+import { parseMeshFile } from './engine/meshParser';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
@@ -204,22 +205,47 @@ export default function App() {
 
           if (!buf) continue;
 
-          const { model, modelOffset } = await parseIfcFile(
-            buf,
-            entry.fileName,
-            baseIndex + i,
-            sharedOffsetRef.current,
-            alignToSharedOrigin,
-            (p: ParseProgressInfo) => {
-              setLoadingState({
-                title,
-                stage: p.stage,
-                detail: p.detail,
-                percent: p.percent,
-              });
-            },
-            lang
-          );
+          const lowerName = entry.fileName.toLowerCase();
+          const isIfc = lowerName.endsWith('.ifc');
+          let model, modelOffset;
+
+          if (isIfc) {
+            const res = await parseIfcFile(
+              buf,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              (p: ParseProgressInfo) => {
+                setLoadingState({
+                  title,
+                  stage: p.stage,
+                  detail: p.detail,
+                  percent: p.percent,
+                });
+              },
+              lang
+            );
+            model = res.model;
+            modelOffset = res.modelOffset;
+          } else {
+            setLoadingState({
+              title,
+              stage: t.loading.preparing,
+              percent: 20,
+            });
+            await waitForPaint();
+            const res = await parseMeshFile(
+              buf,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang
+            );
+            model = res.model;
+            modelOffset = res.modelOffset;
+          }
 
           const storageId =
             entry.storageId ||
@@ -425,17 +451,39 @@ export default function App() {
   const handleFilesSelected = useCallback(
     async (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0) return;
-      const ifcFiles = Array.from(fileList).filter((f) =>
-        f.name.toLowerCase().endsWith('.ifc')
+      const filesArray = Array.from(fileList);
+
+      const proprietaryExts = ['.nwd', '.nwc', '.rvt', '.dwg'];
+      const hasProprietary = filesArray.some((f) =>
+        proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext))
       );
-      if (ifcFiles.length === 0) {
+      if (hasProprietary) {
+        setErrorMsg(t.error.proprietaryFormat);
+        return;
+      }
+
+      const supportedFiles = filesArray.filter((f) => {
+        const lower = f.name.toLowerCase();
+        return (
+          lower.endsWith('.ifc') ||
+          lower.endsWith('.gltf') ||
+          lower.endsWith('.glb') ||
+          lower.endsWith('.obj') ||
+          lower.endsWith('.stl') ||
+          lower.endsWith('.fbx') ||
+          lower.endsWith('.3mf') ||
+          lower.endsWith('.dae')
+        );
+      });
+
+      if (supportedFiles.length === 0) {
         setErrorMsg(t.error.selectIfc);
         return;
       }
 
       const replacingDemo = workspaceModeRef.current === 'demo';
       await loadFilesBuffers(
-        ifcFiles.map((f) => ({ fileName: f.name, file: f })),
+        supportedFiles.map((f) => ({ fileName: f.name, file: f })),
         replacingDemo,
         replacingDemo ? 'replace' : 'append'
       );
@@ -748,7 +796,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.nwd,.nwc,.rvt,.dwg"
         multiple
         className="hidden"
         onChange={(e) => {

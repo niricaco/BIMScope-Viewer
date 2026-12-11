@@ -14,9 +14,9 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [ ] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
 
 ## 3. File formats
-- [ ] **Open mesh formats** next to IFC: glTF / GLB, OBJ, STL, FBX, 3MF, DAE (via Three.js loaders, local only).
+- [x] **Open mesh formats** next to IFC: glTF / GLB, OBJ, STL, FBX, 3MF, DAE (via Three.js loaders, local only).
 - [ ] **IFC 4.3 (infrastructure)** loading check with `web-ifc` and sample files (roads, bridges, rail).
-- [ ] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`, `.dwg`) suggesting an IFC export.
+- [x] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`, `.dwg`) suggesting an IFC export.
 
 ## 4. Community feedback
 - [ ] Collect bug reports and feature requests via GitHub Issues.

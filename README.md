@@ -50,7 +50,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ## Features
 
-- **Multi-file IFC loading & alignment**: open several `.ifc` models at once (e.g. architecture + structure + MEP) via drag & drop, aligned in a shared world coordinate system.
+- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, and `.dae` models via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`, `.dwg`).
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.

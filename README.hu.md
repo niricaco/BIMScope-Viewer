@@ -50,7 +50,7 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMSco
 
 ## Főbb funkciók
 
-- **Többfájlos IFC betöltés és igazítás**: Egyszerre több `.ifc` modell (pl. Építészet + Tartószerkezet + Gépészet) megnyitása Drag & Drop módszerrel, közös világkoordináta-rendszerbe igazítva.
+- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf` és `.dae` modellek megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt`, `.dwg` esetén exportálási javaslattal).
 - **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
 - **WASD & Orbit navigáció**:
   - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.
