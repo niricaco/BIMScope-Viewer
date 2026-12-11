@@ -144,6 +144,10 @@ export const en = {
     zoomExtents: 'Zoom to fit all models (Zoom Extents)',
     toggleToolbar: 'Toggle toolbar visibility',
     localNote: 'All files are processed 100% locally in your browser — your data never leaves your computer.',
+    aboutTitle: 'About & License',
+    aboutText: 'BIMScope Viewer by Peter Kubis. Licensed under AGPL-3.0-or-later.',
+    trademark: 'The "BIMScope" name and logo are not licensed for use without permission.',
+    sourceCode: 'Source code',
   },
   pwa: {
     install: 'Install',

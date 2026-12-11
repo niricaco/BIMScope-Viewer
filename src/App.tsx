@@ -1352,6 +1352,20 @@ export default function App() {
             <p className="text-[11px] text-slate-400 leading-relaxed">
               {t.help.localNote}
             </p>
+
+            <div className="pt-3 border-t border-white/10 space-y-1.5 text-[11px] text-slate-400 leading-relaxed">
+              <div className="text-xs font-semibold text-slate-200">{t.help.aboutTitle}</div>
+              <p>{t.help.aboutText}</p>
+              <p>{t.help.trademark}</p>
+              <a
+                href="https://github.com/niricaco/BIMScope-Viewer"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-block text-sky-400 hover:underline"
+              >
+                {t.help.sourceCode} ↗
+              </a>
+            </div>
           </div>
         </div>
       )}

@@ -144,6 +144,10 @@ export const hu = {
     zoomExtents: 'Teljes modell a nézetbe (Zoom Extents)',
     toggleToolbar: 'Alsó eszköztár elrejtése',
     localNote: 'Minden fájl helyben, a böngészőben kerül feldolgozásra — az adatok nem hagyják el a gépedet.',
+    aboutTitle: 'Névjegy és licenc',
+    aboutText: 'BIMScope Viewer — Peter Kubis. Licenc: AGPL-3.0-or-later.',
+    trademark: 'A "BIMScope" nevet és logót engedély nélkül nem használhatod.',
+    sourceCode: 'Forráskód',
   },
   pwa: {
     install: 'Telepítés',
