@@ -448,9 +448,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     scene.add(previewLine);
 
     const edgeMat = new THREE.LineBasicMaterial({
-      color: 0x475569,
-      transparent: true,
-      opacity: 0.42,
+      color: 0x1a1a1a,
+      transparent: false,
+      opacity: 1,
     });
 
     const transition = {
@@ -1482,16 +1482,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     gridMat.opacity = isLightBg ? 0.34 : 0.45;
     gridMat.needsUpdate = true;
 
-    if (isLightBg) {
-      ref.edgeMat.color.setHex(0x0f172a);
-      ref.edgeMat.opacity = 0.6;
-    } else if (isMidBg) {
-      ref.edgeMat.color.setHex(0x090d14);
-      ref.edgeMat.opacity = 0.6;
-    } else {
-      ref.edgeMat.color.setHex(0x05080d);
-      ref.edgeMat.opacity = 0.55;
-    }
+    // Near-black, fully opaque edges are readable on every background and surface colour.
+    ref.edgeMat.color.setHex(0x1a1a1a);
+    ref.edgeMat.opacity = 1;
     ref.edgeMat.needsUpdate = true;
 
     ref.requestRender();
@@ -1783,6 +1776,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     isolateClashes,
   ]);
 
+  // Rebuild edges only when the set of visible models changes (not on opacity / tint changes).
+  const edgeKey = models.map((m) => `${m.id}:${m.visible ? 1 : 0}`).join('|');
+
   // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
   // runs separately from colour/selection sync because edges depend only on geometry and visibility.
   useEffect(() => {
@@ -1811,17 +1807,27 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           clashIds.add(`${c.modelBId}:${c.elementBExpressID}`);
         }
       }
-      const maxEdgeTris = 2_500_000;
+      // Lower cap on touch devices (memory); largest elements are processed first so the cap
+      // drops only small details (bolts, fittings) instead of an arbitrary part of the model.
+      const maxEdgeTris = window.matchMedia('(pointer: coarse)').matches ? 600_000 : 2_500_000;
       let processedTris = 0;
       const chunks: Float32Array[] = [];
       let totalFloats = 0;
       let sliceStart = performance.now();
 
-      outer: for (const model of models) {
+      const candidates: { el: IfcElementRecord; size: number }[] = [];
+      for (const model of stateRef.current.models) {
         if (!model.visible) continue;
         for (const el of model.elements.values()) {
           if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName)) continue;
           if (clashIds.size > 0 && !clashIds.has(el.id)) continue;
+          candidates.push({ el, size: el.worldBox.isEmpty() ? 0 : el.worldBox.min.distanceToSquared(el.worldBox.max) });
+        }
+      }
+      candidates.sort((a, b) => b.size - a.size);
+
+      outer: {
+        for (const { el } of candidates) {
 
           for (const m of el.meshes) {
             const idx = m.geometry.getIndex();
@@ -1886,7 +1892,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [models, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [edgeKey, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes]);
 
   // Sync persistent 3D measurement lines & markers
   useEffect(() => {

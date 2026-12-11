@@ -345,6 +345,10 @@ export async function buildBatchesForPlacements(
       opacity: isTransparent ? 0.44 : 1.0,
       depthWrite: !isTransparent,
       side: THREE.DoubleSide,
+      // Push faces slightly back so edge lines drawn on the surface win the depth test.
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
     });
     material.userData.originalOpacity = isTransparent ? 0.44 : 1.0;
     material.userData.originalTransparent = isTransparent;
