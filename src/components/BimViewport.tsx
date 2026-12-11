@@ -4,6 +4,10 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { formatDistance } from '../utils/units';
+import { buildClipPlane } from '../utils/clipping';
+import { EdgeBudget, edgeCaps, sortLargestFirst } from '../utils/edgePlan';
+import { resolveInstanceColor } from '../utils/colorDecision';
+import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
@@ -645,7 +649,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const ptr = pointerPos.current;
       const cands: {
         id: string; x: number; y: number; text: string; subtext?: string;
-        camDist: number; hovered: boolean; wEst: number; hEst: number;
+        camDist: number; hovered: boolean; w: number; h: number;
       }[] = [];
       for (const m of s.measurements) {
         const a = projectPoint(new THREE.Vector3(m.p1[0], m.p1[1], m.p1[2]));
@@ -662,7 +666,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const dLine = Math.hypot(ptr.x - (a.x + abx * tt), ptr.y - (a.y + aby * tt));
           hovered = dLine < 12 || Math.hypot(ptr.x - mx, ptr.y - my) < 40;
         }
-        if (!hovered && (!s.showMeasureLabels || lenPx < 30)) continue;
+        if (!shouldShowLabel({ hovered, showLabels: s.showMeasureLabels, lineLengthPx: lenPx })) continue;
         const text = formatDistance(m.distance, s.unitSystem);
         const subtext = hovered
           ? `ΔX ${formatDistance(m.dx, s.unitSystem)} · ΔY ${formatDistance(m.dy, s.unitSystem)} · ΔZ ${formatDistance(m.dz, s.unitSystem)}`
@@ -671,23 +675,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         cands.push({
           id: m.id, x: mx, y: my, text, subtext,
           camDist: mid3.distanceTo(camera.position), hovered,
-          wEst: Math.max(text.length * 7.5, subtext ? subtext.length * 6 : 0) + 22,
-          hEst: subtext ? 44 : 24,
+          w: Math.max(text.length * 7.5, subtext ? subtext.length * 6 : 0) + 22,
+          h: subtext ? 44 : 24,
         });
       }
       // Overlaps: hovered first, then nearer to the camera wins
-      cands.sort((p, q) => (p.hovered === q.hovered ? p.camDist - q.camDist : p.hovered ? -1 : 1));
-      const kept: typeof cands = [];
-      for (const c of cands) {
-        const clash = kept.some(
-          (k) =>
-            Math.abs(k.x - c.x) < (k.wEst + c.wEst) / 2 &&
-            Math.abs(k.y - c.y) < (k.hEst + c.hEst) / 2
-        );
-        if (!clash) {
-          kept.push(c);
-          next.push({ id: c.id, x: c.x, y: c.y, text: c.text, subtext: c.subtext });
-        }
+      for (const c of declutterLabels(cands)) {
+        next.push({ id: c.id, x: c.x, y: c.y, text: c.text, subtext: c.subtext });
       }
 
       if (ref.pendingPoint && ref.hoverPoint && s.activeTool === 'measure') {
@@ -1627,29 +1621,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     const nextActive: THREE.Plane[] = [];
     if (sectionEnabled) {
-      if (sectionPlanes.y.enabled) {
-        const s = sectionPlanes.y.flip ? 1 : -1;
-        ref.clipPlanes.y.normal.set(0, s, 0);
-        ref.clipPlanes.y.constant = sectionPlanes.y.flip
-          ? -sectionPlanes.y.position
-          : sectionPlanes.y.position;
-        nextActive.push(ref.clipPlanes.y);
-      }
-      if (sectionPlanes.x.enabled) {
-        const s = sectionPlanes.x.flip ? 1 : -1;
-        ref.clipPlanes.x.normal.set(s, 0, 0);
-        ref.clipPlanes.x.constant = sectionPlanes.x.flip
-          ? -sectionPlanes.x.position
-          : sectionPlanes.x.position;
-        nextActive.push(ref.clipPlanes.x);
-      }
-      if (sectionPlanes.z.enabled) {
-        const s = sectionPlanes.z.flip ? 1 : -1;
-        ref.clipPlanes.z.normal.set(0, 0, s);
-        ref.clipPlanes.z.constant = sectionPlanes.z.flip
-          ? -sectionPlanes.z.position
-          : sectionPlanes.z.position;
-        nextActive.push(ref.clipPlanes.z);
+      for (const axis of ['y', 'x', 'z'] as const) {
+        if (!sectionPlanes[axis].enabled) continue;
+        const spec = buildClipPlane(axis, sectionPlanes[axis]);
+        ref.clipPlanes[axis].normal.set(...spec.normal);
+        ref.clipPlanes[axis].constant = spec.constant;
+        nextActive.push(ref.clipPlanes[axis]);
       }
     }
 
@@ -1798,10 +1775,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             _tmpColor.setHex(0xfbbf24);
           } else if (model.useTintColor) {
             _tmpColor.setHex(tintHex);
-          } else if (colorByCategory && (colorOverrideAll || !inst.hasOwnColor || categoryColors[el.ifcType] !== undefined)) {
-            _tmpColor.set(categoryColors[el.ifcType] ?? defaultCategoryHex(el.ifcType));
           } else {
-            _tmpColor.setHex(inst.baseColorHex);
+            _tmpColor.set(
+              resolveInstanceColor({
+                colorByCategory,
+                overrideAll: colorOverrideAll,
+                hasOwnColor: inst.hasOwnColor,
+                manualHex: categoryColors[el.ifcType],
+                categoryHex: defaultCategoryHex(el.ifcType),
+                baseColorHex: inst.baseColorHex,
+              })
+            );
           }
 
           inst.batch.setColorAt(inst.instanceId, _tmpColor);
@@ -1943,10 +1927,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       // The cap is on input triangles (CPU time, spread over time slices) and on output floats (memory).
       // Edges are cheap compared to triangles (only sharp edges survive), so the desktop limit is high.
       const coarse = window.matchMedia('(pointer: coarse)').matches;
-      const maxEdgeTris = coarse ? 1_500_000 : 12_000_000;
-      const maxEdgeFloats = coarse ? 6_000_000 : 24_000_000;
-      let processedTris = 0;
-      let limited = false;
+      const budget = new EdgeBudget(edgeCaps(coarse));
       // Small world-space pieces are merged into ~4M-float blocks as we go, so the final step never
       // needs a second full-size copy (halves the peak memory).
       let pieces: Float32Array[] = [];
@@ -1976,7 +1957,6 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         ref.edgeGroup.add(edgeLines);
         ref.requestRender();
       };
-      let totalFloats = 0;
       let sliceStart = performance.now();
 
       const candidates: { el: IfcElementRecord; size: number }[] = [];
@@ -1988,12 +1968,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           candidates.push({ el, size: el.worldBox.isEmpty() ? 0 : el.worldBox.min.distanceToSquared(el.worldBox.max) });
         }
       }
-      candidates.sort((a, b) => b.size - a.size);
+      const ordered = sortLargestFirst(candidates);
       onEdgeProgress?.(0);
 
       outer: {
-        for (let ci = 0; ci < candidates.length; ci++) {
-          const { el } = candidates[ci];
+        for (let ci = 0; ci < ordered.length; ci++) {
+          const { el } = ordered[ci];
 
           for (const m of el.meshes) {
             const idx = m.geometry.getIndex();
@@ -2001,16 +1981,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             const tris = idx
               ? Math.floor(idx.count / 3)
               : Math.floor((posAttr?.count ?? 0) / 3);
-            if (totalFloats > maxEdgeFloats) {
-              limited = true;
-              break outer;
-            }
-            // A single over-budget mesh is skipped; smaller elements after it are still processed
-            if (processedTris + tris > maxEdgeTris) {
-              limited = true;
-              continue;
-            }
-            processedTris += tris;
+            const verdict = budget.check(tris);
+            if (verdict === 'stop') break outer;
+            if (verdict === 'skip') continue; // only this mesh is left out; smaller ones follow
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
             if (!localEdges) {
@@ -2035,11 +2008,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             pieces.push(worldEdges);
             pieceFloats += worldEdges.length;
             if (pieceFloats >= (published ? BLOCK_FLOATS : 400_000)) flushPieces();
-            totalFloats += worldEdges.length;
+            budget.addFloats(worldEdges.length);
           }
 
           if (performance.now() - sliceStart > 30) {
-            onEdgeProgress?.(Math.round(((ci + 1) / candidates.length) * 100));
+            onEdgeProgress?.(Math.round(((ci + 1) / ordered.length) * 100));
             await new Promise((r) => setTimeout(r, 0));
             if (cancelled) return;
             sliceStart = performance.now();
@@ -2047,7 +2020,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       if (cancelled) return;
-      setEdgesLimited(limited);
+      setEdgesLimited(budget.limited);
 
       flushPieces();
       if (!published) clearEdges();

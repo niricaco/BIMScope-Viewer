@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.4.2] - 2026-12-11
+
+- **Testable core logic.** Section clipping planes, the edge build budget (largest first, cap), the colour decision (neutral colours, manual colour, Override all) and the measurement label declutter moved into pure functions with unit tests. Behaviour is unchanged.
+
 ## [1.4.1] - 2026-12-11
 
 - **Copyright line includes the GitHub profile.** Now reads "Copyright (C) 2026 Peter Kubis (github.com/niricaco)" in NOTICE, README, About panel and build metadata.

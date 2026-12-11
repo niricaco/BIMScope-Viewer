@@ -11,6 +11,7 @@ import {
   LoadedIfcModel,
   ModelBatchEntry,
 } from '../types/bim';
+import { hasChroma } from '../utils/colorDecision';
 import { MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
@@ -343,7 +344,7 @@ export async function parseMeshFile(
         g = matWithColor.color.g;
         b = matWithColor.color.b;
         // Neutral white/grey material colours count as "uncoloured" (same rule as IFC)
-        hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
+        hasMatColor = hasChroma(r, g, b);
       }
       // Texture-driven colour: use the texture's average, multiplied with the material colour
       const map = (mat as THREE.MeshStandardMaterial).map;
@@ -353,7 +354,7 @@ export async function parseMeshFile(
           r *= avg.r;
           g *= avg.g;
           b *= avg.b;
-          hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
+          hasMatColor = hasChroma(r, g, b);
         }
       }
       if (typeof matWithColor.opacity === 'number') {
@@ -371,7 +372,7 @@ export async function parseMeshFile(
         r = vc.r;
         g = vc.g;
         b = vc.b;
-        hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
+        hasMatColor = hasChroma(r, g, b);
       }
     }
 
