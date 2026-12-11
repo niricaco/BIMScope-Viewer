@@ -898,18 +898,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTextInputFocused()) return;
       if (e.code === 'Escape') {
+        // CAD-style: first Esc cancels a pending measurement / FPS lock, next Esc deselects.
         const ref = sceneRefs.current;
+        let cancelled = false;
         if (ref && ref.pendingPoint) {
           ref.pendingPoint = null;
           ref.pendingMarker.visible = false;
           ref.previewLine.visible = false;
           requestRender();
           updateProjectedLabels();
+          cancelled = true;
         }
         if (document.pointerLockElement) {
           document.exitPointerLock();
+          cancelled = true;
         }
-        if (stateRef.current.selectedElementId) stateRef.current.onSelectElement(null);
+        if (!cancelled && stateRef.current.selectedElementId) stateRef.current.onSelectElement(null);
         return;
       }
       if (e.code === 'KeyL' && stateRef.current.navMode === 'walk') {
