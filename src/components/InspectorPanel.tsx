@@ -17,6 +17,8 @@ import {
   X,
 } from 'lucide-react';
 import { defaultCategoryHex } from '../utils/categoryColors';
+import { ClashGroupsEditor } from './ClashGroupsEditor';
+import type { ClashGroupConfig } from '../utils/clashGroups';
 import {
   ClashRecord,
   ClashStatus,
@@ -80,6 +82,11 @@ interface InspectorPanelProps {
   onShowAllStoreys: () => void;
 
   // Clash detection
+  clashMode: 'pair' | 'groups';
+  onChangeClashMode: (m: 'pair' | 'groups') => void;
+  clashGroupConfig: ClashGroupConfig;
+  onChangeClashGroupConfig: (c: ClashGroupConfig) => void;
+  onClashGroupError: (message: string) => void;
   clashTargetA: ClashTargetFilter;
   clashTargetB: ClashTargetFilter;
   clashToleranceMm: number;
@@ -216,6 +223,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onHideAllTypes,
     onToggleStoreyVisibility,
     onShowAllStoreys,
+    clashMode,
+    onChangeClashMode,
+    clashGroupConfig,
+    onChangeClashGroupConfig,
+    onClashGroupError,
     clashTargetA,
     clashTargetB,
     clashToleranceMm,
@@ -807,6 +819,32 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         {activeTab === 'clash' && (
           <div className="space-y-4">
             <div className="space-y-3 pb-3 border-b border-white/[0.08]">
+              <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/10" role="tablist">
+                {(['pair', 'groups'] as const).map((m) => (
+                  <button
+                    key={m}
+                    role="tab"
+                    aria-selected={clashMode === m}
+                    onClick={() => onChangeClashMode(m)}
+                    className={`flex-1 px-2.5 py-1 text-xs rounded-md transition-colors ${
+                      clashMode === m ? 'bg-sky-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    {m === 'pair' ? t.clashGroups.modePair : t.clashGroups.modeGroups}
+                  </button>
+                ))}
+              </div>
+
+              {clashMode === 'groups' ? (
+                <ClashGroupsEditor
+                  config={clashGroupConfig}
+                  onChange={onChangeClashGroupConfig}
+                  modelFiles={models.map((m) => m.fileName)}
+                  types={aggregatedTypes.map((x) => ({ ifcType: x.ifcType, label: x.label }))}
+                  onError={onClashGroupError}
+                />
+              ) : (
+                <>
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1">
                   {t.inspector.targetA}
@@ -852,6 +890,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   ))}
                 </select>
               </div>
+                </>
+              )}
 
               <div className="flex items-center justify-between gap-2">
                 <label className="text-xs text-slate-300">{t.inspector.tolerance}</label>
@@ -970,6 +1010,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       <div className="text-[11px] text-slate-400 truncate">
                         {c.modelAName} / {c.modelBName} · {c.storeyName}
                       </div>
+                      {c.groupAName !== undefined && (
+                        <div className="text-[11px] text-sky-300/80 truncate">
+                          {c.groupAName} × {c.groupBName}
+                        </div>
+                      )}
                     </div>
                   );
                 })}

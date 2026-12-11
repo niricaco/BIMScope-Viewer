@@ -124,6 +124,9 @@ export interface ClashRecord {
   intersectionMax: [number, number, number];
   penetrationMm: number;
   storeyName: string;
+  /** Names of the clash groups of element A / B (group mode only). */
+  groupAName?: string;
+  groupBName?: string;
 }
 
 export interface SavedViewpoint {

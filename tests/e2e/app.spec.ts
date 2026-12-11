@@ -125,3 +125,28 @@ test('sidebar can be resized by dragging its edge', async ({ page }) => {
   await page.reload();
   expect((await page.locator('aside').first().boundingBox())!.width).toBeGreaterThan(before + 80);
 });
+
+test('group clash rules: models 1-to-1 reports group names, one big group reports nothing', async ({ page }) => {
+  await page.getByRole('button', { name: 'Load Sample Project' }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('complementary').getByRole('button', { name: /^Clash/ }).click();
+  await page.getByRole('tab', { name: 'Groups' }).click();
+  await expect(page.getByTestId('clash-groups-editor')).toBeVisible();
+
+  // quick mode: one group per model, then run
+  await page.getByRole('button', { name: 'Models 1-to-1' }).click();
+  expect(await page.getByTestId('clash-group').count()).toBeGreaterThanOrEqual(2);
+  await page.getByRole('button', { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByText(/ × /).first()).toBeVisible({ timeout: 60_000 }); // "Group A × Group B"
+
+  // put every model into one group: nothing may be tested any more
+  await page.getByRole('button', { name: 'Clear' }).first().click().catch(() => {});
+  const groups = page.getByTestId('clash-group');
+  const n = await groups.count();
+  for (let i = n - 1; i > 0; i--) await groups.nth(i).getByRole('button', { name: 'Delete group' }).click();
+  const select = groups.first().getByRole('combobox');
+  const options = await select.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value).filter((v) => v.startsWith('model:')));
+  for (const v of options) await select.selectOption(v);
+  await page.getByRole('button', { name: /Run clash detection|Run/i }).first().click();
+  await expect(page.getByText(/ × /)).toHaveCount(0);
+});

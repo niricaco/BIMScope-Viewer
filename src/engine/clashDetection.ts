@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ClashGroupConfig, groupIdsOf, groupLabel, shouldTestPair } from '../utils/clashGroups';
 import { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export type ClashTargetFilter =
@@ -14,6 +15,8 @@ export interface ClashRunOptions {
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
   visibleOnly: boolean;
+  /** Group mode: when set, targetA/targetB are ignored and the group rules decide which pairs are tested. */
+  groups?: ClashGroupConfig;
 }
 
 const _vA0 = new THREE.Vector3();
@@ -204,10 +207,12 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
     hiddenTypes,
     hiddenStoreys,
     visibleOnly,
+    groups: groupCfg,
   } = options;
 
   const listA: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
   const listB: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
+  const elementGroups = new Map<string, string[]>();
 
   for (const model of models) {
     model.group.updateMatrixWorld(true);
@@ -222,6 +227,12 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
       }
 
       if (visibleOnly && !isElementVisible(model, el, hiddenTypes, hiddenStoreys)) {
+        continue;
+      }
+      if (groupCfg) {
+        listA.push({ model, el });
+        listB.push({ model, el });
+        elementGroups.set(el.id, groupIdsOf(model.fileName, el.ifcType, groupCfg.groups));
         continue;
       }
       if (matchesFilter(model, el, targetA)) {
@@ -251,6 +262,13 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
 
     for (const itemB of listB) {
       if (itemA.el.id === itemB.el.id) continue;
+      if (groupCfg) {
+        // both lists hold every element: visit each pair once, then apply the group rules
+        if (itemA.el.id > itemB.el.id) continue;
+        const gA = elementGroups.get(itemA.el.id) ?? [];
+        const gB = elementGroups.get(itemB.el.id) ?? [];
+        if (!shouldTestPair(gA, gB, groupCfg)) continue;
+      }
 
       const pairKey =
         itemA.el.id < itemB.el.id
@@ -365,6 +383,12 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
         intersectionMax: [finalBox.max.x, finalBox.max.y, finalBox.max.z],
         penetrationMm: penMm,
         storeyName: itemA.el.storeyName || itemB.el.storeyName,
+        ...(groupCfg
+          ? {
+              groupAName: groupLabel(elementGroups.get(itemA.el.id) ?? [], groupCfg),
+              groupBName: groupLabel(elementGroups.get(itemB.el.id) ?? [], groupCfg),
+            }
+          : {}),
       });
     }
   }

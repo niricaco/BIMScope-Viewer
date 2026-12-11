@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.6.0] - 2026-12-11
+
+- **Group-based clash detection.** The Clash tab has a new **Groups** mode next to the classic A vs B. Sort models or layers into named groups (e.g. "Building 1", "MEP", "Sprinkler"); nothing is tested inside a group, while layers in no group are tested freely against each other and every group. A matrix switches each pair of groups on or off. **Models 1-to-1** is a quick mode (one group per loaded model). The rules can be saved to and loaded from a JSON file and are remembered in the browser. Results show the group names in the list and in the CSV export (new columns Group A / Group B).
+
 ## [1.5.2] - 2026-12-11
 
 - **Stronger end-to-end tests.** The Edges test now checks the on/off state, and the section test enables a plane, pushes it to its extreme and checks that the clipped model can no longer be picked. The Edges and Section buttons expose `aria-pressed`.

@@ -13,6 +13,7 @@ import { BimViewport, CameraCommand, formatDistance } from './components/BimView
 import { BottomDock } from './components/BottomDock';
 import { buildLabel } from './buildInfo';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
+import { emptyGroupConfig, parseGroupConfig, serializeGroupConfig, type ClashGroupConfig } from './utils/clashGroups';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
@@ -192,6 +193,29 @@ export default function App() {
   }, [showMeasureLabels]);
 
   // Clash Detection state
+  const [clashMode, setClashMode] = useState<'pair' | 'groups'>(() => {
+    try {
+      return localStorage.getItem('kubiro_clash_mode') === 'groups' ? 'groups' : 'pair';
+    } catch {
+      return 'pair';
+    }
+  });
+  const [clashGroupConfig, setClashGroupConfig] = useState<ClashGroupConfig>(() => {
+    try {
+      const raw = localStorage.getItem('kubiro_clash_rules');
+      return raw ? parseGroupConfig(raw) : emptyGroupConfig();
+    } catch {
+      return emptyGroupConfig();
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('kubiro_clash_mode', clashMode);
+      localStorage.setItem('kubiro_clash_rules', serializeGroupConfig(clashGroupConfig));
+    } catch {
+      // ignore
+    }
+  }, [clashMode, clashGroupConfig]);
   const [clashTargetA, setClashTargetA] = useState<ClashTargetFilter>({ kind: 'all' });
   const [clashTargetB, setClashTargetB] = useState<ClashTargetFilter>({ kind: 'all' });
   const [clashToleranceMm, setClashToleranceMm] = useState(0);
@@ -891,6 +915,7 @@ export default function App() {
       models,
       targetA: clashTargetA,
       targetB: clashTargetB,
+      groups: clashMode === 'groups' ? clashGroupConfig : undefined,
       toleranceMm: clashToleranceMm,
       hiddenTypes,
       hiddenStoreys,
@@ -933,6 +958,8 @@ export default function App() {
       t.clashCsv.headerModelB,
       t.clashCsv.headerElementB,
       t.clashCsv.headerCategoryB,
+      t.clashCsv.headerGroupA,
+      t.clashCsv.headerGroupB,
       t.clashCsv.headerStorey,
     ];
     const rows = clashes.map((c) => [
@@ -946,6 +973,8 @@ export default function App() {
       c.modelBName,
       c.elementBName,
       c.elementBType,
+      c.groupAName ?? '',
+      c.groupBName ?? '',
       c.storeyName,
     ]);
     const csv = [header, ...rows]
@@ -1154,6 +1183,11 @@ export default function App() {
           onHideAllTypes={hideAllTypes}
           onToggleStoreyVisibility={toggleStoreyVisibility}
           onShowAllStoreys={() => setHiddenStoreys(new Set())}
+          clashMode={clashMode}
+          onChangeClashMode={setClashMode}
+          clashGroupConfig={clashGroupConfig}
+          onChangeClashGroupConfig={setClashGroupConfig}
+          onClashGroupError={setErrorMsg}
           clashTargetA={clashTargetA}
           clashTargetB={clashTargetB}
           clashToleranceMm={clashToleranceMm}

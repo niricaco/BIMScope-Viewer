@@ -58,7 +58,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 - **Precise 3D measurement (`M`)**: point-to-point distance with vertex snapping, `ΔX / ΔY / ΔZ` breakdown and `m / cm / mm` units.
 - **Layer & storey control**: toggle and isolate each IFC entity type (`IfcWall`, `IfcSlab`, `IfcBeam`, `IfcColumn`, `IfcPipeSegment`, `IfcDuctSegment`, …) and building storey. Ctrl/Cmd+click on isolate adds layers to the visible set. **Colour by IFC category** with per-layer colour picker.
 - **Saved viewpoints**: save and restore camera, section planes and visibility under a name; export/import as JSON.
-- **Real 3D clash detection**: hard-clash and clearance checks between models or layer groups (triangle-level), with 3D highlighting, focus, status tracking and **CSV export**.
+- **Real 3D clash detection**: hard-clash and clearance checks between models or user-defined groups with a pair matrix, saved rule sets and a quick "models 1-to-1" mode (triangle-level), with 3D highlighting, focus, status tracking and **CSV export**.
 - **BIM property inspector & section planes**: IFC PropertySets on click, CAD edges, X-ray mode and stackable X / Y / Z section planes.
 - **Built-in sample project**: try it instantly with 3 IFC2X3 discipline models (with intentional MEP–structure clashes).
 
