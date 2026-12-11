@@ -20,7 +20,7 @@ test('opens a GLB file and lists it', async ({ page }) => {
 test('opens a DXF file and shows its layers', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
   await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('button', { name: 'Layers', exact: true }).first().click();
+  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
   await expect(page.getByText('WALLS · layers.dxf')).toBeVisible({ timeout: 30_000 });
   await expect(page.getByText('DOORS · layers.dxf')).toBeVisible({ timeout: 30_000 });
 });
@@ -99,7 +99,7 @@ test('click selects an element and Esc deselects it', async ({ page }) => {
 test('properties live in their own panel next to the Layers tab', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
   await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('button', { name: 'Layers', exact: true }).first().click();
+  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
   await page.waitForTimeout(1500);
   const b = await canvasBox(page);
   await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
