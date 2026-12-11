@@ -21,6 +21,16 @@ Thank you for helping improve **BIMScope Viewer**! Issues and pull requests are 
    npm run build
    ```
 
+## Versioning
+
+We follow [Semantic Versioning](https://semver.org/) (`MAJOR.MINOR.PATCH`), and the version is raised with every push to `main`:
+
+- **New feature** → bump MINOR (`1.1.0` → `1.2.0`), reset PATCH.
+- **Bug fix or small change** → bump PATCH (`1.1.0` → `1.1.1`).
+- **Breaking change** (removed feature, changed file or storage format) → bump MAJOR.
+
+Set the new version in `package.json` and add the entry to `CHANGELOG.md` under that version's heading (`## [x.y.z] - YYYY-MM-DD`). `## Unreleased` is only for work that is not pushed yet.
+
 ## Main code modules
 
 - `src/engine/ifcParser.ts` — `web-ifc` WebAssembly loader, storey and property extraction
