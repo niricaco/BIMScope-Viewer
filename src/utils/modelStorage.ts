@@ -1,3 +1,5 @@
+import { migrateLegacyDb } from './legacyMigration';
+
 export type WorkspaceMode = 'demo' | 'custom' | 'empty';
 
 export interface SavedWorkspaceModel {
@@ -7,8 +9,8 @@ export interface SavedWorkspaceModel {
   addedAt: number;
 }
 
-const MODE_STORAGE_KEY = 'bimscope_workspace_mode';
-const DB_NAME = 'bimscope_workspace_db';
+const MODE_STORAGE_KEY = 'kubiro_workspace_mode';
+const DB_NAME = 'kubiro_workspace_db';
 const DB_VERSION = 2;
 const STORE_NAME = 'user_models';
 export const VIEWPOINT_STORE_NAME = 'viewpoints';
@@ -33,7 +35,18 @@ export function setWorkspaceMode(mode: WorkspaceMode): void {
   }
 }
 
+let legacyDbMigration: Promise<void> | null = null;
+
 export function openWorkspaceDb(): Promise<IDBDatabase> {
+  return openWorkspaceDbRaw().then(async (db) => {
+    // One-time copy of data saved under the old app name (Kubiro)
+    legacyDbMigration ??= migrateLegacyDb(db);
+    await legacyDbMigration;
+    return db;
+  });
+}
+
+function openWorkspaceDbRaw(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB not supported'));

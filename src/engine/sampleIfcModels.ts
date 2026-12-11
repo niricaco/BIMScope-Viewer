@@ -22,7 +22,7 @@ class StepBuilder {
       'ISO-10303-21;',
       'HEADER;',
       `FILE_DESCRIPTION(('${description}'),'2;1');`,
-      `FILE_NAME('${fileName}','2026-12-10T09:00:00',('BIMScope'),('BIMScope Studio'),'IFC2X3 Generator','BIMScope','');`,
+      `FILE_NAME('${fileName}','2026-12-10T09:00:00',('Kubiro'),('Kubiro Studio'),'IFC2X3 Generator','Kubiro','');`,
       `FILE_SCHEMA(('IFC2X3'));`,
       'ENDSEC;',
       'DATA;',
@@ -85,8 +85,8 @@ function generateIfcDocument(
   const b = new StepBuilder();
 
   // Base geometry/unit context
-  const org = b.add(`IFCORGANIZATION($,'BIMScope Engineering',$,$,$)`);
-  const app = b.add(`IFCAPPLICATION(#${org},'1.0','BIMScope Viewer','BIMScope')`);
+  const org = b.add(`IFCORGANIZATION($,'Kubiro Engineering',$,$,$)`);
+  const app = b.add(`IFCAPPLICATION(#${org},'1.0','Kubiro','Kubiro')`);
   const person = b.add(`IFCPERSON($,'Engineer','BIM',$,$,$,$,$)`);
   const pOrg = b.add(`IFCPERSONANDORGANIZATION(#${person},#${org},$)`);
   const owner = b.add(`IFCOWNERHISTORY(#${pOrg},#${app},$,.ADDED.,$,#${pOrg},#${app},1765353600)`);
@@ -267,7 +267,7 @@ function generateIfcDocument(
         );
       }
       const pset = b.add(
-        `IFCPROPERTYSET('${makeGuid(seed + 5000)}',#${owner},'BIMScope_Adatok',$,(${propIds.map((p) => `#${p}`).join(',')}))`
+        `IFCPROPERTYSET('${makeGuid(seed + 5000)}',#${owner},'Kubiro_Adatok',$,(${propIds.map((p) => `#${p}`).join(',')}))`
       );
       b.add(
         `IFCRELDEFINESBYPROPERTIES('${makeGuid(seed + 9000)}',#${owner},$,$,(#${elemId}),#${pset})`

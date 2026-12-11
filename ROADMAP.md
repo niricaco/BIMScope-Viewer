@@ -1,6 +1,6 @@
-# BIMScope Viewer — Roadmap
+# Kubiro — Roadmap
 
-This document outlines the technical direction of the open-source (AGPL-3.0-or-later) BIMScope Viewer.
+This document outlines the technical direction of the open-source (AGPL-3.0-or-later) Kubiro.
 Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## 1. Releases & quality
@@ -24,4 +24,4 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [ ] Refine the core viewer features (navigation, sections, measurement, layers, clash detection) based on feedback.
 
 ## 5. Editions
-BIMScope Viewer stays open source. An optional, separate **Pro / Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.
+Kubiro stays open source. An optional, separate **Pro / Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.

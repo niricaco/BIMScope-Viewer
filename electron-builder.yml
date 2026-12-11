@@ -1,5 +1,5 @@
-appId: com.bimscope.viewer
-productName: BIMScope Viewer
+appId: com.kubiro.viewer
+productName: Kubiro
 copyright: Copyright © 2026 Peter Kubis (github.com/niricaco)
 directories:
   output: release
@@ -21,14 +21,14 @@ win:
   icon: electron/icon.png
 
 nsis:
-  artifactName: BIMScope-Viewer-${version}-win-${arch}-Setup.${ext}
+  artifactName: Kubiro-${version}-win-${arch}-Setup.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
 
 portable:
-  artifactName: BIMScope-Viewer-${version}-win-${arch}-Portable.${ext}
+  artifactName: Kubiro-${version}-win-${arch}-Portable.${ext}
 
 mac:
   target:
@@ -38,10 +38,10 @@ mac:
         - arm64
   category: public.app-category.graphics-design
   icon: electron/icon.png
-  artifactName: BIMScope-Viewer-${version}-mac-${arch}.${ext}
+  artifactName: Kubiro-${version}-mac-${arch}.${ext}
 
 linux:
-  maintainer: Peter Kubis <noreply@bimscope.dev>
+  maintainer: Peter Kubis <noreply@users.noreply.github.com>
   target:
     - target: AppImage
       arch:
@@ -51,4 +51,4 @@ linux:
         - x64
   category: Engineering
   icon: electron/icon.png
-  artifactName: BIMScope-Viewer-${version}-linux-${arch}.${ext}
+  artifactName: Kubiro-${version}-linux-${arch}.${ext}

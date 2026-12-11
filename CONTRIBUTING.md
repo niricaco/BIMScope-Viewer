@@ -1,13 +1,13 @@
-# Contributing to BIMScope Viewer
+# Contributing to Kubiro
 
-Thank you for helping improve **BIMScope Viewer**! Issues and pull requests are welcome in English or Hungarian.
+Thank you for helping improve **Kubiro**! Issues and pull requests are welcome in English or Hungarian.
 
 ## Development setup
 
 1. Fork the repository and clone it:
    ```bash
-   git clone https://github.com/niricaco/BIMScope-Viewer.git
-   cd BIMScope-Viewer
+   git clone https://github.com/niricaco/Kubiro.git
+   cd Kubiro
    npm install
    npm run dev
    ```

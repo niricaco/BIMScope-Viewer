@@ -1,5 +1,5 @@
 export const hu = {
-  appName: 'BIMScope Viewer',
+  appName: 'Kubiro',
   nav: {
     files: 'Fájlok',
     layers: 'Rétegek',
@@ -160,10 +160,10 @@ export const hu = {
     toggleToolbar: 'Alsó eszköztár elrejtése',
     localNote: 'Minden fájl helyben, a böngészőben kerül feldolgozásra — az adatok nem hagyják el a gépedet.',
     aboutTitle: 'Névjegy és licenc',
-    aboutText: 'BIMScope Viewer — Peter Kubis (github.com/niricaco). Licenc: AGPL-3.0-or-later.',
-    trademark: 'A "BIMScope" nevet és logót engedély nélkül nem használhatod.',
+    aboutText: 'Kubiro — Peter Kubis (github.com/niricaco). Licenc: AGPL-3.0-or-later.',
+    trademark: 'A "Kubiro" nevet és logót engedély nélkül nem használhatod.',
     thirdPartyTitle: 'Harmadik féltől származó licencek',
-    thirdPartyNote: 'Teljes szöveg: NOTICE és LICENSES/ a forráskód-tárhelyen. A „DWG” az Autodesk, Inc. védjegye; a BIMScope Viewer nem áll kapcsolatban az Autodesk-kal.',
+    thirdPartyNote: 'Teljes szöveg: NOTICE és LICENSES/ a forráskód-tárhelyen. A „DWG” az Autodesk, Inc. védjegye; a Kubiro nem áll kapcsolatban az Autodesk-kal.',
     sourceCode: 'Forráskód',
   },
   pwa: {
@@ -187,7 +187,7 @@ export const hu = {
     gltfExternal: 'Ez a .gltf fájl külső fájlokra (.bin vagy textúrák) hivatkozik, amelyek önálló módban nem érhetők el. Kérlek használj önálló .glb fájlt helyette.',
   },
   loading: {
-    starting: 'BIMScope Viewer indítása',
+    starting: 'Kubiro indítása',
     initEngine: '3D motor inicializálása...',
     readingFile: 'Fájl beolvasása lemezről...',
     preparing: 'Modell feldolgozás előkészítése...',

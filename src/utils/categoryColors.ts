@@ -30,7 +30,7 @@ export function defaultCategoryHex(ifcType: string): string {
 
 export type CategoryColorMap = Record<string, string>;
 
-const STORAGE_KEY = 'bimscope_category_colors';
+const STORAGE_KEY = 'kubiro_category_colors';
 
 type StoredColors = Record<string, CategoryColorMap>; // keyed by model file name
 

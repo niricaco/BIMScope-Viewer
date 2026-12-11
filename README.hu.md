@@ -2,8 +2,8 @@
 
   <p><a href="./README.md">English</a> · <strong>Magyar</strong></p>
 
-  <img src="./public/icon.svg" alt="BIMScope Viewer logo" width="92" height="92" />
-  <h1>BIMScope Viewer</h1>
+  <img src="./public/icon.svg" alt="Kubiro logo" width="92" height="92" />
+  <h1>Kubiro</h1>
   <p>
     <strong>Nyílt forráskódú, keresztplatformos 3D IFC BIM nézegető, mérőeszköz és geometriai ütközésvizsgáló</strong>
     <br />
@@ -11,11 +11,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/niricaco/BIMScope-Viewer/releases/latest">
-      <img src="https://img.shields.io/github/v/release/niricaco/BIMScope-Viewer?label=Let%C3%B6lt%C3%A9s%20%2F%20Release&color=0ea5e9" alt="Release" />
+    <a href="https://github.com/niricaco/Kubiro/releases/latest">
+      <img src="https://img.shields.io/github/v/release/niricaco/Kubiro?label=Let%C3%B6lt%C3%A9s%20%2F%20Release&color=0ea5e9" alt="Release" />
     </a>
-    <a href="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml">
-      <img src="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
+    <a href="https://github.com/niricaco/Kubiro/actions/workflows/build-desktop.yml">
+      <img src="https://github.com/niricaco/Kubiro/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
     </a>
     <a href="./LICENSE">
       <img src="https://img.shields.io/badge/License-AGPL--3.0-10b981.svg" alt="AGPL-3.0 License" />
@@ -26,25 +26,25 @@
 
 ---
 
-A **BIMScope Viewer** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3, IFC4 és IFC4X3) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
+A **Kubiro** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3, IFC4 és IFC4X3) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
 
 > A felhasználói felület angol (alapértelmezett) és magyar nyelvet is támogat, a felső sávban található nyelvváltóval.
 
 ## Letöltés és indítás (Minden platformra)
 
-A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMScope-Viewer/releases/latest)** oldalon tölthetők le minden operációs rendszerhez:
+A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro/releases/latest)** oldalon tölthetők le minden operációs rendszerhez:
 
 | Platform | Fájlnév (formátum) | Leírás és használat |
 | :--- | :--- | :--- |
-| **Windows (Telepítő)** | `BIMScope-Viewer-*-win-x64-Setup.exe` | Klasszikus Windows telepítő varázslóval, Asztal és Start menü parancsikonnal. |
-| **Windows (Hordozható)** | `BIMScope-Viewer-*-win-x64-Portable.exe` | Telepítés nélkül, közvetlenül pendrive-ról vagy bármely mappából indítható `.exe`. |
-| **macOS (Apple Silicon)** | `BIMScope-Viewer-*-mac-arm64.dmg` | M1 / M2 / M3 / M4 Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
-| **macOS (Intel)** | `BIMScope-Viewer-*-mac-x64.dmg` | Intel processzoros Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
-| **Linux (Univerzális)** | `BIMScope-Viewer-*-linux-x64.AppImage` | Bármely Linux disztribúción fut telepítés nélkül (`chmod +x *.AppImage && ./BIMScope-Viewer-*.AppImage`). |
-| **Linux (Debian / Ubuntu)** | `BIMScope-Viewer-*-linux-x64.deb` | Natív `.deb` csomag (`sudo apt install ./BIMScope-Viewer-*.deb`). |
-| **Web / PWA (Böngésző)** | [GitHub Pages élő verzió](https://niricaco.github.io/BIMScope-Viewer/) | Chrome / Edge / Safari böngészőből a **Telepítés** gombbal offline asztali ablakként is telepíthető. |
+| **Windows (Telepítő)** | `Kubiro-*-win-x64-Setup.exe` | Klasszikus Windows telepítő varázslóval, Asztal és Start menü parancsikonnal. |
+| **Windows (Hordozható)** | `Kubiro-*-win-x64-Portable.exe` | Telepítés nélkül, közvetlenül pendrive-ról vagy bármely mappából indítható `.exe`. |
+| **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` | M1 / M2 / M3 / M4 Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
+| **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` | Intel processzoros Mac gépekre. Nyisd meg a `.dmg`-t és húzd az **Applications** mappába. |
+| **Linux (Univerzális)** | `Kubiro-*-linux-x64.AppImage` | Bármely Linux disztribúción fut telepítés nélkül (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
+| **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Natív `.deb` csomag (`sudo apt install ./Kubiro-*.deb`). |
+| **Web / PWA (Böngésző)** | [GitHub Pages élő verzió](https://niricaco.github.io/Kubiro/) | Chrome / Edge / Safari böngészőből a **Telepítés** gombbal offline asztali ablakként is telepíthető. |
 
-> **Tipp macOS / Windows indításkor:** Mivel a nyílt forráskódú közösségi kiadások még nem rendelkeznek fizetős Apple/Microsoft kódaláírással, macOS-en az első indításnál Jobb klikk → **Megnyitás** (vagy `xattr -cr "/Applications/BIMScope Viewer.app"`), Windows SmartScreen esetén pedig a **További információ → Futtatás mindenképp** opcióval indítható.
+> **Tipp macOS / Windows indításkor:** Mivel a nyílt forráskódú közösségi kiadások még nem rendelkeznek fizetős Apple/Microsoft kódaláírással, macOS-en az első indításnál Jobb klikk → **Megnyitás** (vagy `xattr -cr "/Applications/Kubiro.app"`), Windows SmartScreen esetén pedig a **További információ → Futtatás mindenképp** opcióval indítható.
 
 ---
 
@@ -83,8 +83,8 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMSco
 Előfeltétel: **Node.js 20+** és **Git**
 
 ```bash
-git clone https://github.com/niricaco/BIMScope-Viewer.git
-cd BIMScope-Viewer
+git clone https://github.com/niricaco/Kubiro.git
+cd Kubiro
 npm install
 npm run dev
 ```
@@ -114,7 +114,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 
 ## Közreműködés és Támogatás
 
-Copyright (C) 2026 Peter Kubis ([github.com/niricaco](https://github.com/niricaco)). Ez a projekt az [AGPL-3.0-or-later licenc](./LICENSE) alatt nyílt forráskódú. Szabadon használhatod, módosíthatod és terjesztheted, céges projektekhez is, de a módosított változatokat, a hálózati szolgáltatásként futtatottakat is beleértve, ugyanezzel a licenccel, forráskóddal együtt kell közreadni. Az attribúció szabályait a [NOTICE](./NOTICE) fájl tartalmazza. A "BIMScope" nevet és logót a licenc nem fedi, használatukhoz engedély kell.
-- Hibajelentéshez és fejlesztési ötletekhez használd a [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) felületet.
+Copyright (C) 2026 Peter Kubis ([github.com/niricaco](https://github.com/niricaco)). Ez a projekt az [AGPL-3.0-or-later licenc](./LICENSE) alatt nyílt forráskódú. Szabadon használhatod, módosíthatod és terjesztheted, céges projektekhez is, de a módosított változatokat, a hálózati szolgáltatásként futtatottakat is beleértve, ugyanezzel a licenccel, forráskóddal együtt kell közreadni. Az attribúció szabályait a [NOTICE](./NOTICE) fájl tartalmazza. A "Kubiro" nevet és logót a licenc nem fedi, használatukhoz engedély kell.
+- Hibajelentéshez és fejlesztési ötletekhez használd a [GitHub Issues](https://github.com/niricaco/Kubiro/issues) felületet.
 - Fejlesztői irányelvek a [CONTRIBUTING.md](./CONTRIBUTING.md) fájlban találhatók (angolul).
 - **Támogatás**: Ha hasznosnak találod a projektet, egy **GitHub Csillaggal (Star)** már most támogathatod — a közvetlen támogatási link később kerül hozzáadásra.

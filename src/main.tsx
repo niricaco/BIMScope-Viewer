@@ -3,6 +3,10 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider } from './i18n/useTranslation';
+import { migrateLocalStorage } from './utils/legacyMigration';
+
+// Settings saved under the old app name (BIMScope Viewer) move to the new keys before anything reads them.
+migrateLocalStorage();
 
 if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker
@@ -39,7 +43,7 @@ class AppErrorBoundary extends React.Component<
     if (this.state.error) {
       let isHu = false;
       try {
-        const saved = localStorage.getItem('bimscope_lang');
+        const saved = localStorage.getItem('kubiro_lang');
         if (saved === 'hu') isHu = true;
         else if (saved === 'en') isHu = false;
         else if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('hu')) {

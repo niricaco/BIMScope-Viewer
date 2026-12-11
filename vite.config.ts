@@ -40,8 +40,8 @@ export default defineConfig(() => {
         includeAssets: ['icon.svg', 'apple-touch-icon.png', 'wasm/web-ifc.wasm'],
         manifest: {
           id: basePath,
-          name: 'BIMScope Viewer — 3D BIM Viewer',
-          short_name: 'BIMScope',
+          name: 'Kubiro — 3D BIM Viewer',
+          short_name: 'Kubiro',
           description:
             'Cross-platform 3D IFC viewer with WASD navigation, precise measurement, layer control and multi-file clash detection.',
           theme_color: '#0E1116',

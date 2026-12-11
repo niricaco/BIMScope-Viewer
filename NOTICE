@@ -1,4 +1,4 @@
-BIMScope Viewer
+Kubiro
 Copyright (C) 2026 Peter Kubis (github.com/niricaco)
 
 This program is free software: you can redistribute it and/or modify it under
@@ -9,14 +9,15 @@ later version. See the LICENSE file.
 Additional terms under section 7 of the GNU Affero General Public License:
 
 (b) Attribution. You must preserve this NOTICE and the author attribution
-"BIMScope Viewer by Peter Kubis", with a link to
-https://github.com/niricaco/BIMScope-Viewer, in the Appropriate Legal Notices
+"Kubiro by Peter Kubis", with a link to
+https://github.com/niricaco/Kubiro, in the Appropriate Legal Notices
 (for example the About/Help panel) of any covered work you convey or run as a
 network service.
 
 (e) Trademarks. Under section 7(e), no rights are granted to use the name
-"BIMScope" or its logo as trademarks. Using them requires prior written
-permission from the copyright holder.
+"Kubiro" or its logo as trademarks. The former name "BIMScope" is reserved
+in the same way. Using them requires prior written permission from the
+copyright holder.
 
 Third-party components
 ----------------------
@@ -36,4 +37,4 @@ MIT License, Copyright (C) its contributors. OpenSKP is an independent
 reverse-engineered parser and is not affiliated with Trimble Inc.
 
 "DWG" is a trademark of Autodesk, Inc. It is used here only to describe file
-compatibility; BIMScope Viewer is not affiliated with or endorsed by Autodesk.
+compatibility; Kubiro is not affiliated with or endorsed by Autodesk.

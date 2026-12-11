@@ -2,8 +2,8 @@
 
   <p><strong>English</strong> · <a href="./README.hu.md">Magyar</a></p>
 
-  <img src="./public/icon.svg" alt="BIMScope Viewer logo" width="92" height="92" />
-  <h1>BIMScope Viewer</h1>
+  <img src="./public/icon.svg" alt="Kubiro logo" width="92" height="92" />
+  <h1>Kubiro</h1>
   <p>
     <strong>Open-source, cross-platform 3D IFC BIM viewer with measurement and geometric clash detection</strong>
     <br />
@@ -11,11 +11,11 @@
   </p>
 
   <p>
-    <a href="https://github.com/niricaco/BIMScope-Viewer/releases/latest">
-      <img src="https://img.shields.io/github/v/release/niricaco/BIMScope-Viewer?label=Download%20%2F%20Release&color=0ea5e9" alt="Release" />
+    <a href="https://github.com/niricaco/Kubiro/releases/latest">
+      <img src="https://img.shields.io/github/v/release/niricaco/Kubiro?label=Download%20%2F%20Release&color=0ea5e9" alt="Release" />
     </a>
-    <a href="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml">
-      <img src="https://github.com/niricaco/BIMScope-Viewer/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
+    <a href="https://github.com/niricaco/Kubiro/actions/workflows/build-desktop.yml">
+      <img src="https://github.com/niricaco/Kubiro/actions/workflows/build-desktop.yml/badge.svg" alt="Build Desktop Installers" />
     </a>
     <a href="./LICENSE">
       <img src="https://img.shields.io/badge/License-AGPL--3.0-10b981.svg" alt="AGPL-3.0 License" />
@@ -26,25 +26,25 @@
 
 ---
 
-**BIMScope Viewer** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3, IFC4 and IFC4X3) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
+**Kubiro** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3, IFC4 and IFC4X3) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
 
 > The user interface supports both English (default) and Hungarian with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
 
 ## Download & run (all platforms)
 
-Ready-to-run builds are available on the **[GitHub Releases](https://github.com/niricaco/BIMScope-Viewer/releases/latest)** page:
+Ready-to-run builds are available on the **[GitHub Releases](https://github.com/niricaco/Kubiro/releases/latest)** page:
 
 | Platform | File name | Description |
 | :--- | :--- | :--- |
-| **Windows (Installer)** | `BIMScope-Viewer-*-win-x64-Setup.exe` | Standard Windows installer with desktop and Start menu shortcuts. |
-| **Windows (Portable)** | `BIMScope-Viewer-*-win-x64-Portable.exe` | No installation; run directly from a USB stick or any folder. |
-| **macOS (Apple Silicon)** | `BIMScope-Viewer-*-mac-arm64.dmg` | For M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
-| **macOS (Intel)** | `BIMScope-Viewer-*-mac-x64.dmg` | For Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
-| **Linux (Universal)** | `BIMScope-Viewer-*-linux-x64.AppImage` | Runs on any distribution without installation (`chmod +x *.AppImage && ./BIMScope-Viewer-*.AppImage`). |
-| **Linux (Debian / Ubuntu)** | `BIMScope-Viewer-*-linux-x64.deb` | Native `.deb` package (`sudo apt install ./BIMScope-Viewer-*.deb`). |
-| **Web / PWA (Browser)** | [Live on GitHub Pages](https://niricaco.github.io/BIMScope-Viewer/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |
+| **Windows (Installer)** | `Kubiro-*-win-x64-Setup.exe` | Standard Windows installer with desktop and Start menu shortcuts. |
+| **Windows (Portable)** | `Kubiro-*-win-x64-Portable.exe` | No installation; run directly from a USB stick or any folder. |
+| **macOS (Apple Silicon)** | `Kubiro-*-mac-arm64.dmg` | For M1 / M2 / M3 / M4 Macs. Open the `.dmg` and drag the app to **Applications**. |
+| **macOS (Intel)** | `Kubiro-*-mac-x64.dmg` | For Intel Macs. Open the `.dmg` and drag the app to **Applications**. |
+| **Linux (Universal)** | `Kubiro-*-linux-x64.AppImage` | Runs on any distribution without installation (`chmod +x *.AppImage && ./Kubiro-*.AppImage`). |
+| **Linux (Debian / Ubuntu)** | `Kubiro-*-linux-x64.deb` | Native `.deb` package (`sudo apt install ./Kubiro-*.deb`). |
+| **Web / PWA (Browser)** | [Live on GitHub Pages](https://niricaco.github.io/Kubiro/) | Use **Install** in Chrome / Edge / Safari to run it offline as a desktop window. |
 
-> **First launch on macOS / Windows:** community builds are not yet code-signed. On macOS right-click → **Open** (or `xattr -cr "/Applications/BIMScope Viewer.app"`); on Windows SmartScreen choose **More info → Run anyway**.
+> **First launch on macOS / Windows:** community builds are not yet code-signed. On macOS right-click → **Open** (or `xattr -cr "/Applications/Kubiro.app"`); on Windows SmartScreen choose **More info → Run anyway**.
 
 ---
 
@@ -83,8 +83,8 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 Requirements: **Node.js 20+** and **Git**
 
 ```bash
-git clone https://github.com/niricaco/BIMScope-Viewer.git
-cd BIMScope-Viewer
+git clone https://github.com/niricaco/Kubiro.git
+cd Kubiro
 npm install
 npm run dev
 ```
@@ -114,7 +114,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 
 ## Contributing & support
 
-Copyright (C) 2026 Peter Kubis ([github.com/niricaco](https://github.com/niricaco)). This project is open source under the [GNU Affero General Public License v3.0 or later](./LICENSE) (AGPL-3.0-or-later). You may use, modify and distribute it, including commercially, but modified versions, including versions run as a network service, must be released under the same license with their source code. See [NOTICE](./NOTICE) for the attribution requirements. The name "BIMScope" and its logo are not covered by the license and require permission to use.
-- Report bugs and suggest features in [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) (English or Hungarian).
+Copyright (C) 2026 Peter Kubis ([github.com/niricaco](https://github.com/niricaco)). This project is open source under the [GNU Affero General Public License v3.0 or later](./LICENSE) (AGPL-3.0-or-later). You may use, modify and distribute it, including commercially, but modified versions, including versions run as a network service, must be released under the same license with their source code. See [NOTICE](./NOTICE) for the attribution requirements. The name "Kubiro" and its logo are not covered by the license and require permission to use.
+- Report bugs and suggest features in [GitHub Issues](https://github.com/niricaco/Kubiro/issues) (English or Hungarian).
 - Developer guidelines: [CONTRIBUTING.md](./CONTRIBUTING.md).
 - **Support**: if you find the project useful, a **GitHub Star** already helps — a direct support link will be added later.

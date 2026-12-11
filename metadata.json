@@ -1,5 +1,5 @@
 {
-  "name": "BIMScope Viewer",
+  "name": "Kubiro",
   "description": "Cross-platform 3D IFC viewer with WASD navigation, precise measurement, layer control and multi-file clash detection.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]

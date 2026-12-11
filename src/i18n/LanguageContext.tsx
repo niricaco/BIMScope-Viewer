@@ -6,7 +6,7 @@ export type Language = 'en' | 'hu';
 
 function getInitialLanguage(): Language {
   try {
-    const saved = localStorage.getItem('bimscope_lang');
+    const saved = localStorage.getItem('kubiro_lang');
     if (saved === 'en' || saved === 'hu') return saved;
   } catch {
     // ignore
@@ -31,7 +31,7 @@ export const LanguageProvider: React.FC<{ children: ReactNode }> = ({ children }
 
   useEffect(() => {
     try {
-      localStorage.setItem('bimscope_lang', lang);
+      localStorage.setItem('kubiro_lang', lang);
     } catch {
       // ignore
     }

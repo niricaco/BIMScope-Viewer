@@ -98,7 +98,7 @@ export default function App() {
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [sidebarWidth, setSidebarWidthState] = useState<number>(() => {
     try {
-      const v = Number(localStorage.getItem('bimscope_sidebar_width'));
+      const v = Number(localStorage.getItem('kubiro_sidebar_width'));
       return v > 0 ? clampSidebarWidth(v) : SIDEBAR_DEFAULT_WIDTH;
     } catch {
       return SIDEBAR_DEFAULT_WIDTH;
@@ -107,7 +107,7 @@ export default function App() {
   const setSidebarWidth = useCallback((w: number) => {
     setSidebarWidthState(w);
     try {
-      localStorage.setItem('bimscope_sidebar_width', String(w));
+      localStorage.setItem('kubiro_sidebar_width', String(w));
     } catch {
       // ignore
     }
@@ -126,14 +126,14 @@ export default function App() {
   const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
   const [showEdges, setShowEdges] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('bimscope_show_edges_v2') !== '0';
+      return localStorage.getItem('kubiro_show_edges_v2') !== '0';
     } catch {
       return true;
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem('bimscope_show_edges_v2', showEdges ? '1' : '0');
+      localStorage.setItem('kubiro_show_edges_v2', showEdges ? '1' : '0');
     } catch {
       // ignore storage restrictions
     }
@@ -153,7 +153,7 @@ export default function App() {
   const [alignToSharedOrigin, setAlignToSharedOrigin] = useState(true);
   const [bgColor, setBgColor] = useState<string>(() => {
     try {
-      return localStorage.getItem('bimscope_bg_color') || '#0E1116';
+      return localStorage.getItem('kubiro_bg_color') || '#0E1116';
     } catch {
       return '#0E1116';
     }
@@ -163,7 +163,7 @@ export default function App() {
   const handleChangeBgColor = useCallback((hex: string) => {
     setBgColor(hex);
     try {
-      localStorage.setItem('bimscope_bg_color', hex);
+      localStorage.setItem('kubiro_bg_color', hex);
     } catch {
       // ignore storage restrictions
     }
@@ -178,14 +178,14 @@ export default function App() {
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
   const [showMeasureLabels, setShowMeasureLabels] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('bimscope_measure_labels') !== '0';
+      return localStorage.getItem('kubiro_measure_labels') !== '0';
     } catch {
       return true;
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem('bimscope_measure_labels', showMeasureLabels ? '1' : '0');
+      localStorage.setItem('kubiro_measure_labels', showMeasureLabels ? '1' : '0');
     } catch {
       // ignore
     }
@@ -848,11 +848,11 @@ export default function App() {
   };
 
   const exportViewpoints = () => {
-    const json = JSON.stringify({ app: 'BIMScope Viewer', version: 1, viewpoints }, null, 2);
+    const json = JSON.stringify({ app: 'Kubiro', version: 1, viewpoints }, null, 2);
     const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
-    link.download = 'bimscope-viewpoints.json';
+    link.download = 'kubiro-viewpoints.json';
     link.click();
     URL.revokeObjectURL(url);
   };
@@ -1558,7 +1558,7 @@ export default function App() {
               <p className="font-mono text-[10px] text-slate-500">{buildLabel}</p>
               <p>{t.help.trademark}</p>
               <a
-                href="https://github.com/niricaco/BIMScope-Viewer"
+                href="https://github.com/niricaco/Kubiro"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-block text-sky-400 hover:underline"
@@ -1578,7 +1578,7 @@ export default function App() {
                 </a>{' '}
                 ·{' '}
                 <a
-                  href="https://github.com/niricaco/BIMScope-Viewer/blob/main/LICENSES/GPL-3.0.txt"
+                  href="https://github.com/niricaco/Kubiro/blob/main/LICENSES/GPL-3.0.txt"
                   target="_blank"
                   rel="noopener noreferrer"
                   className="text-sky-400 hover:underline"
