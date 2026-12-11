@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { defaultCategoryHex } from '../utils/categoryColors';
+import { StoragePanel } from './StoragePanel';
 import { ClashGroupsEditor } from './ClashGroupsEditor';
 import type { ClashGroupConfig } from '../utils/clashGroups';
 import {
@@ -541,6 +542,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 ))}
               </div>
             )}
+            <StoragePanel />
           </div>
         )}
 

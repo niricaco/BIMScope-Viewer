@@ -12,6 +12,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { buildLabel } from './buildInfo';
+import { readWorkspaceState, writeWorkspaceState, type WorkspaceState } from './utils/workspaceState';
 import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
 import { emptyGroupConfig, parseGroupConfig, serializeGroupConfig, type ClashGroupConfig } from './utils/clashGroups';
@@ -72,6 +73,11 @@ export default function App() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sharedOffsetRef = useRef<THREE.Vector3 | null>(null);
   const workspaceModeRef = useRef<WorkspaceMode>(getWorkspaceMode());
+  // Working state of this tab (camera, sections, hidden layers, ...) from before a reload; applied once the models are back.
+  const initialStateRef = useRef<WorkspaceState | null>(readWorkspaceState());
+  const pendingRestoreRef = useRef<WorkspaceState | null>(initialStateRef.current);
+  const pendingSelectionRef = useRef<WorkspaceState['selection']>(null);
+  const stateSaveReadyRef = useRef(false);
 
   const [models, setModels] = useState<LoadedIfcModel[]>([]);
   const [loadingState, setLoadingState] = useState<LoadingProgressState | null>({
@@ -97,7 +103,7 @@ export default function App() {
   }, []);
 
   // Inspector & Dock
-  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [inspectorOpen, setInspectorOpen] = useState(initialStateRef.current?.inspectorOpen ?? true);
   const [sidebarWidth, setSidebarWidthState] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem('kubiro_sidebar_width'));
@@ -114,25 +120,25 @@ export default function App() {
       // ignore
     }
   }, []);
-  const [activeTab, setActiveTab] = useState<InspectorTab>('models');
-  const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [activeTab, setActiveTab] = useState<InspectorTab>(initialStateRef.current?.activeTab ?? 'models');
+  const [dockCollapsed, setDockCollapsed] = useState(initialStateRef.current?.dockCollapsed ?? false);
   const [helpOpen, setHelpOpen] = useState(false);
 
   // Navigation & Viewport tools
-  const [navMode, setNavMode] = useState<NavMode>('orbit');
-  const [walkSpeed, setWalkSpeed] = useState(6);
+  const [navMode, setNavMode] = useState<NavMode>(initialStateRef.current?.navMode ?? 'orbit');
+  const [walkSpeed, setWalkSpeed] = useState(initialStateRef.current?.walkSpeed ?? 6);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
-  const [showGrid, setShowGrid] = useState(true);
+  const [showGrid, setShowGrid] = useState(initialStateRef.current?.showGrid ?? true);
   const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
   const [showEdges, setShowEdges] = useState<boolean>(() => readEdgesSetting());
   useEffect(() => {
     writeEdgesSetting(showEdges);
   }, [showEdges]);
-  const [xrayMode, setXrayMode] = useState(false);
-  const [colorByCategory, setColorByCategory] = useState(true);
-  const [colorOverrideAll, setColorOverrideAll] = useState(false);
+  const [xrayMode, setXrayMode] = useState(initialStateRef.current?.xrayMode ?? false);
+  const [colorByCategory, setColorByCategory] = useState(initialStateRef.current?.colorByCategory ?? true);
+  const [colorOverrideAll, setColorOverrideAll] = useState(initialStateRef.current?.colorOverrideAll ?? false);
   const [categoryColors, setCategoryColors] = useState<CategoryColorMap>({});
   const categoryColorsRef = useRef<CategoryColorMap>({});
   categoryColorsRef.current = categoryColors;
@@ -500,9 +506,12 @@ export default function App() {
         setHiddenStoreys(new Set());
       }
 
-      setTimeout(() => {
-        issueCameraCommand({ type: 'iso' });
-      }, 60);
+      // After a reload the saved camera is restored instead of framing everything again.
+      if (!pendingRestoreRef.current?.camera) {
+        setTimeout(() => {
+          issueCameraCommand({ type: 'iso' });
+        }, 60);
+      }
     },
     [alignToSharedOrigin, issueCameraCommand, models.length, t]
   );
@@ -514,6 +523,26 @@ export default function App() {
     const samples = buildSampleIfcModels();
     await loadFilesBuffers(samples, true, 'none');
   }, [loadFilesBuffers]);
+
+  function applyRestoredState() {
+    const s = pendingRestoreRef.current;
+    pendingRestoreRef.current = null;
+    if (s) {
+      setNavMode(s.navMode);
+      setWalkSpeed(s.walkSpeed);
+      setSectionEnabled(s.sectionEnabled);
+      if (s.sectionPlanes) setSectionPlanes(structuredClone(s.sectionPlanes));
+      setHiddenTypes(new Set(s.hiddenTypes));
+      setHiddenStoreys(new Set(s.hiddenStoreys));
+      if (s.hiddenModels.length > 0) {
+        setModels((prev) => prev.map((m) => ({ ...m, visible: !s.hiddenModels.includes(m.fileName) })));
+      }
+      if (Object.keys(s.categoryColors).length > 0) setCategoryColors(s.categoryColors);
+      pendingSelectionRef.current = s.selection;
+      if (s.camera) issueCameraCommand({ type: 'viewpoint', position: s.camera.position, target: s.camera.target });
+    }
+    stateSaveReadyRef.current = true;
+  }
 
   useEffect(() => {
     let active = true;
@@ -558,6 +587,8 @@ export default function App() {
         }
       } catch {
         if (active) setLoadingState(null);
+      } finally {
+        if (active) applyRestoredState();
       }
     })();
     return () => {
@@ -565,6 +596,75 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Selection saved before a reload is re-selected once its model is back.
+  useEffect(() => {
+    const sel = pendingSelectionRef.current;
+    if (!sel || models.length === 0) return;
+    const el = models.find((m) => m.fileName === sel.fileName)?.elements.get(sel.expressID);
+    pendingSelectionRef.current = null;
+    if (el) setSelectedElement(el);
+  }, [models]);
+
+  // Persist the tab's working state (debounced) so a reload / Ctrl+F5 brings it back.
+  const latestStateRef = useRef<() => WorkspaceState>(() => initialStateRef.current as WorkspaceState);
+  latestStateRef.current = () => ({
+    version: 1,
+    camera: cameraStateGetterRef.current?.() ?? null,
+    navMode,
+    walkSpeed,
+    sectionEnabled,
+    sectionPlanes,
+    hiddenTypes: Array.from(hiddenTypes),
+    hiddenStoreys: Array.from(hiddenStoreys),
+    hiddenModels: models.filter((m) => !m.visible).map((m) => m.fileName),
+    xrayMode,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
+    showGrid,
+    activeTab,
+    inspectorOpen,
+    dockCollapsed,
+    selection: selectedElement
+      ? {
+          fileName: models.find((m) => m.id === selectedElement.modelId)?.fileName ?? '',
+          expressID: selectedElement.expressID,
+        }
+      : null,
+  });
+  const saveTimerRef = useRef<number | null>(null);
+  const saveStateNow = useCallback(() => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = null;
+    if (stateSaveReadyRef.current) writeWorkspaceState(latestStateRef.current());
+  }, []);
+  const scheduleStateSave = useCallback(() => {
+    if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(saveStateNow, 500);
+  }, [saveStateNow]);
+  useEffect(() => {
+    scheduleStateSave();
+  }, [
+    scheduleStateSave, navMode, walkSpeed, sectionEnabled, sectionPlanes, hiddenTypes, hiddenStoreys, models,
+    xrayMode, colorByCategory, colorOverrideAll, categoryColors, showGrid, activeTab, inspectorOpen,
+    dockCollapsed, selectedElement,
+  ]);
+  useEffect(() => {
+    // camera moves do not change React state: save after the user stops moving it
+    const onActivity = () => scheduleStateSave();
+    const onHide = () => saveStateNow();
+    window.addEventListener('pointerup', onActivity);
+    window.addEventListener('wheel', onActivity, { passive: true });
+    window.addEventListener('keyup', onActivity);
+    window.addEventListener('pagehide', onHide);
+    return () => {
+      window.removeEventListener('pointerup', onActivity);
+      window.removeEventListener('wheel', onActivity);
+      window.removeEventListener('keyup', onActivity);
+      window.removeEventListener('pagehide', onHide);
+    };
+  }, [scheduleStateSave, saveStateNow]);
 
   const handleFilesSelected = useCallback(
     async (fileList: FileList | null) => {

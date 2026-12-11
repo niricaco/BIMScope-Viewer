@@ -235,6 +235,17 @@ export const hu = {
     gpuBatches: 'GPU geometria-kötegek építése...',
     assembleView: '3D nézet összeállítása...',
   },
+  storage: {
+    title: 'Tárhely',
+    browserUsage: 'A Kubiro által használt böngészőtár',
+    thisTab: 'Ebben a fülben mentve (modellek)',
+    otherTabs: 'Más nyitott fülek',
+    closedTabs: 'Bezárt fülek, takarításra várnak',
+    note: 'Minden böngészőfül saját modelleket, nézőpontokat és nézetet tárol. A bezárt fülek adatai automatikusan törlődnek.',
+    clear: 'Tárolt adatok törlése',
+    confirm: 'Törlés most',
+    cancel: 'Mégse',
+  },
   clashSeverity: {
     hard: 'Kemény ütközés',
     clearance: 'Védőtáv sértés',

@@ -170,3 +170,137 @@ test('group clash rules: models 1-to-1 reports group names, one big group report
   await page.getByRole('button', { name: /Run clash detection|Run/i }).first().click();
   await expect(page.getByText(/ × /)).toHaveCount(0);
 });
+
+// --- Per-tab sessions ------------------------------------------------------------------------
+
+const idbDump = (page: Page) =>
+  page.evaluate(
+    () =>
+      new Promise<{ models: string[]; sessions: string[] }>((resolve, reject) => {
+        const req = indexedDB.open('kubiro_workspace_db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction(['models_s', 'sessions'], 'readonly');
+          const m = tx.objectStore('models_s').getAll();
+          const s = tx.objectStore('sessions').getAll();
+          tx.oncomplete = () => {
+            db.close();
+            resolve({
+              models: (m.result as { sessionId: string; fileName: string }[]).map((r) => `${r.sessionId}|${r.fileName}`),
+              sessions: (s.result as { sessionId: string }[]).map((r) => r.sessionId),
+            });
+          };
+        };
+      })
+  );
+
+test('two tabs keep separate models across reloads', async ({ page, context }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1000);
+
+  const other = await context.newPage();
+  await other.goto('/');
+  await other.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
+  await expect(other.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await other.waitForTimeout(1000);
+
+  await page.reload();
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('layers.dxf')).toHaveCount(0);
+  await other.reload();
+  await expect(other.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await expect(other.getByText('red-box.glb')).toHaveCount(0);
+
+  const dump = await idbDump(page);
+  expect(new Set(dump.sessions).size).toBe(2);
+});
+
+test('data of a closed tab is cleaned up at the next start, live tabs keep theirs', async ({ page, context }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1000);
+  // Fake a session whose tab is long gone.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        const req = indexedDB.open('kubiro_workspace_db');
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const tx = db.transaction(['models_s', 'sessions'], 'readwrite');
+          tx.objectStore('models_s').put({ sessionId: 'ghost', id: 'x', fileName: 'ghost.ifc', buffer: new Uint8Array(10), addedAt: 1 });
+          tx.objectStore('sessions').put({ sessionId: 'ghost', lastSeen: Date.now() - 3_600_000 });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      })
+  );
+  expect((await idbDump(page)).sessions).toContain('ghost');
+  const other = await context.newPage(); // a second live tab starts and runs the cleanup
+  await other.goto('/');
+  await expect.poll(async () => (await idbDump(page)).sessions.includes('ghost'), { timeout: 15_000 }).toBe(false);
+  const dump = await idbDump(page);
+  expect(dump.models.some((m) => m.endsWith('red-box.glb'))).toBe(true);
+  expect(dump.models.some((m) => m.includes('ghost'))).toBe(false);
+});
+
+test('view state survives a reload: section planes and the saved camera', async ({ page }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  const section = main(page).getByRole('button', { name: 'Section', exact: true });
+  await section.click();
+  await expect(section).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500); // debounced save
+  const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('kubiro_workspace_state_s') ?? 'null'));
+  expect(saved.sectionEnabled).toBe(true);
+  expect(saved.camera).not.toBeNull();
+  await page.reload();
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
+  await expect(main(page).getByRole('button', { name: 'Section', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('storage panel shows usage and can delete stored data', async ({ page }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1000);
+  await page.getByText('Storage', { exact: true }).click();
+  await expect(page.getByTestId('storage-panel')).toContainText('Saved in this tab');
+  await page.getByRole('button', { name: 'Delete stored data' }).click();
+  await page.getByRole('button', { name: 'Delete now' }).click();
+  await expect(page.getByTestId('storage-panel')).toContainText('0 ×');
+});
+
+test('pre-session saved models move into the first tab session', async ({ page }) => {
+  await page.goto('/icon.svg'); // non-app page of the same origin: set up the old v2 database
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve, reject) => {
+        localStorage.setItem('kubiro_workspace_mode', 'custom');
+        sessionStorage.clear();
+        const req = indexedDB.open('kubiro_workspace_db', 2);
+        req.onupgradeneeded = () => {
+          req.result.createObjectStore('user_models', { keyPath: 'id' });
+          req.result.createObjectStore('viewpoints', { keyPath: 'id' });
+        };
+        req.onerror = () => reject(req.error);
+        req.onsuccess = () => {
+          const db = req.result;
+          const obj = 'o legacy\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
+          const tx = db.transaction('user_models', 'readwrite');
+          tx.objectStore('user_models').put({ id: 'm1', fileName: 'legacy.obj', buffer: new TextEncoder().encode(obj), addedAt: 1 });
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+        };
+      })
+  );
+  await page.goto('/');
+  await expect(page.getByText('legacy.obj').first()).toBeVisible({ timeout: 30_000 });
+  const dump = await idbDump(page);
+  expect(dump.models.some((m) => m.endsWith('|legacy.obj'))).toBe(true);
+});

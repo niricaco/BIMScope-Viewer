@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.8.0] - 2026-12-11
+
+### Added
+- Every browser tab is now its own session: saved models and viewpoints are stored per tab (session id in sessionStorage, so it survives reload and Ctrl+F5, but a new tab starts fresh). Two tabs no longer overwrite each other. Settings such as language, edges and colours stay shared.
+- The tab's view comes back after a reload: camera, Orbit/Walk mode and speed, section planes, hidden layers/storeys/models, colouring, selection, open tab and panels. It is saved debounced; no zoom-to-extents runs when a saved camera exists.
+- Automatic cleanup of abandoned sessions: live tabs hold a Web Lock, and sessions without a lock (and not touched for a minute) are deleted at start and every two minutes.
+- "Storage" section in the Models tab: browser storage used (navigator.storage.estimate), this tab's saved models, other/closed tabs, and a "Delete stored data" button.
+- Data saved before this version is moved once into the session of the first tab that opens.
+- Unit and end-to-end tests (two tabs, cleanup, legacy claim, view state, storage panel).
+
 ## [1.7.2] - 2026-12-11
 
 - **Touch devices: no edges on huge single meshes.** On touch screens, meshes above 200k triangles are skipped for edges so the UI stays responsive. Desktop behaviour is unchanged.

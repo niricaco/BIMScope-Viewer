@@ -235,6 +235,17 @@ export const en = {
     gpuBatches: 'Building GPU geometry batches...',
     assembleView: 'Assembling 3D view...',
   },
+  storage: {
+    title: 'Storage',
+    browserUsage: 'Browser storage used by Kubiro',
+    thisTab: 'Saved in this tab (models)',
+    otherTabs: 'Other open tabs',
+    closedTabs: 'Closed tabs waiting for cleanup',
+    note: 'Each browser tab keeps its own models, viewpoints and view. Data of closed tabs is removed automatically.',
+    clear: 'Delete stored data',
+    confirm: 'Delete now',
+    cancel: 'Cancel',
+  },
   clashSeverity: {
     hard: 'Hard clash',
     clearance: 'Clearance violation',

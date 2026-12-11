@@ -1,28 +1,36 @@
-import { openWorkspaceDb, VIEWPOINT_STORE_NAME } from './modelStorage';
+import { openWorkspaceDb, VIEWPOINT_STORE } from './modelStorage';
+import { ensureSession } from './session';
 import type { SavedViewpoint, SectionPlanesState } from '../types/bim';
 
-function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
-  return openWorkspaceDb().then(
-    (db) =>
-      new Promise<T | undefined>((resolve, reject) => {
-        const t = db.transaction(VIEWPOINT_STORE_NAME, mode);
-        const req = run(t.objectStore(VIEWPOINT_STORE_NAME));
-        t.oncomplete = () => {
-          db.close();
-          resolve(req ? (req.result as T) : undefined);
-        };
-        t.onerror = () => {
-          db.close();
-          reject(t.error);
-        };
-      })
-  );
+const range = (sid: string) => IDBKeyRange.bound([sid, ''], [sid, '\uffff']);
+
+async function tx<T>(
+  mode: IDBTransactionMode,
+  run: (store: IDBObjectStore, sid: string) => IDBRequest<T> | void
+): Promise<T | undefined> {
+  const sid = await ensureSession();
+  const db = await openWorkspaceDb();
+  return new Promise<T | undefined>((resolve, reject) => {
+    const t = db.transaction(VIEWPOINT_STORE, mode);
+    const req = run(t.objectStore(VIEWPOINT_STORE), sid);
+    t.oncomplete = () => {
+      db.close();
+      resolve(req ? (req.result as T) : undefined);
+    };
+    t.onerror = () => {
+      db.close();
+      reject(t.error);
+    };
+  });
 }
 
+/** Viewpoints belong to this tab's session. */
 export async function loadViewpoints(): Promise<SavedViewpoint[]> {
   try {
-    const all = (await tx<SavedViewpoint[]>('readonly', (s) => s.getAll())) ?? [];
-    return all.sort((a, b) => a.createdAt - b.createdAt);
+    const all = (await tx<Array<SavedViewpoint & { sessionId?: string }>>('readonly', (s, sid) => s.getAll(range(sid)))) ?? [];
+    return all
+      .map(({ sessionId: _sid, ...vp }) => vp as SavedViewpoint)
+      .sort((a, b) => a.createdAt - b.createdAt);
   } catch {
     return [];
   }
@@ -30,8 +38,8 @@ export async function loadViewpoints(): Promise<SavedViewpoint[]> {
 
 export async function putViewpoints(items: SavedViewpoint[]): Promise<void> {
   try {
-    await tx('readwrite', (s) => {
-      for (const v of items) s.put(v);
+    await tx('readwrite', (s, sid) => {
+      for (const v of items) s.put({ ...v, sessionId: sid });
     });
   } catch {
     // storage unavailable: viewpoints stay in memory only
@@ -40,8 +48,8 @@ export async function putViewpoints(items: SavedViewpoint[]): Promise<void> {
 
 export async function deleteViewpoint(id: string): Promise<void> {
   try {
-    await tx('readwrite', (s) => {
-      s.delete(id);
+    await tx('readwrite', (s, sid) => {
+      s.delete([sid, id]);
     });
   } catch {
     // ignore
