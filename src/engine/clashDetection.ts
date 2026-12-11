@@ -258,12 +258,21 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
   let truncated = false;
 
   const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), toleranceM);
+  // Time-based yielding: check the clock every 64 steps and hand control back after ~25 ms,
+  // so cancel and progress stay responsive whatever the pair count or the triangle work per pair.
+  let lastYieldAt = performance.now();
+  let steps = 0;
+  const TIME_SLICE_MS = 25;
   yield 0;
+  lastYieldAt = performance.now();
   let visited = 0;
 
   for (const [p, q] of sweep.pairs()) {
     visited++;
-    if (visited % 4096 === 0) yield sweep.progress;
+    if (++steps % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
+      lastYieldAt = performance.now();
+      yield sweep.progress;
+    }
     const ip = items[p];
     const iq = items[q];
     if (ip.el.id === iq.el.id) continue;
@@ -317,6 +326,10 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
 
     for (const tA of trisA) {
       for (const tB of trisB) {
+        if (++steps % 64 === 0 && performance.now() - lastYieldAt > TIME_SLICE_MS) {
+          lastYieldAt = performance.now();
+          yield sweep.progress;
+        }
         if (tA.box.intersectsBox(tB.box)) {
           if (trianglesIntersect(tA.p0, tA.p1, tA.p2, tB.p0, tB.p1, tB.p2)) {
             confirmedHard = true;
@@ -353,6 +366,7 @@ export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunR
 
     // a narrow phase can be slow: give the caller a chance to breathe after each one
     yield sweep.progress;
+    lastYieldAt = performance.now();
 
     if (!confirmedHard && (toleranceM === 0 || minClearance > toleranceM)) continue;
 

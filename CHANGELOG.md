@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.6.2] - 2026-12-11
+
+- **Clash run stays responsive.** The clash job now yields by elapsed time (about every 25 ms) in the pair loop and the triangle checks, so Cancel and the progress percentage update right away even on large models.
+
 ## [1.6.1] - 2026-12-11
 
 - **Clash detection is fast on big models.** The all-pairs loop is replaced by a sweep-and-prune broad phase, so only elements whose boxes actually overlap are looked at (50,000 elements finish in well under a second before the narrow phase instead of tens of seconds). Group rules run on numeric group indices and a precompiled matrix.
