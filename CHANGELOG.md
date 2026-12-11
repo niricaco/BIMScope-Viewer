@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Build version on screen.** The header and the Help/About panel show the app version, short commit hash and build date (for example `v1.0.0 · 65ee6b1 · 2026-12-11 20:44`), so it is visible which build is running.
 - **Measurement markers: smaller CAD-style crosses.** The endpoint spheres are replaced by thin yellow crosses with a fixed on-screen size, always drawn on top.
 - **Edges on by default for everyone.** The saved Edges setting uses a new storage key, so an old "off" value from earlier versions no longer hides edges on startup.
 - **Mesh texture colour: 16×16 sampling.** The average colour of a textured mesh is now computed from a 16×16 downscale instead of a single pixel, so large textures give a more accurate result.

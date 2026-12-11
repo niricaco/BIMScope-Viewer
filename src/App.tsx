@@ -11,6 +11,7 @@ import {
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
+import { buildLabel } from './buildInfo';
 import { InspectorPanel } from './components/InspectorPanel';
 import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
@@ -1005,9 +1006,12 @@ export default function App() {
             e.preventDefault();
             issueCameraCommand({ type: 'iso' });
           }}
-          className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
+          className="flex flex-col items-start leading-tight text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
         >
           {t.appName}
+          <span className="text-[10px] font-normal tracking-normal text-slate-500" title={buildLabel}>
+            {buildLabel}
+          </span>
         </a>
 
         {/* Zone 2: Clean Single-Line Nav Links */}
@@ -1515,6 +1519,7 @@ export default function App() {
             <div className="pt-3 border-t border-white/10 space-y-1.5 text-[11px] text-slate-400 leading-relaxed">
               <div className="text-xs font-semibold text-slate-200">{t.help.aboutTitle}</div>
               <p>{t.help.aboutText}</p>
+              <p className="font-mono text-[10px] text-slate-500">{buildLabel}</p>
               <p>{t.help.trademark}</p>
               <a
                 href="https://github.com/niricaco/BIMScope-Viewer"
