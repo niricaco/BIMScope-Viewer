@@ -112,6 +112,7 @@ interface InspectorPanelProps {
   // Selected Element
   width: number;
   onWidthChange: (w: number) => void;
+  onWidthCommit: (w: number) => void;
 }
 
 function encodeFilterValue(f: ClashTargetFilter): string {
@@ -243,6 +244,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onFocusMeasurement,
     width,
     onWidthChange,
+    onWidthCommit,
   } = props;
 
   const [viewpointDraft, setViewpointDraft] = React.useState('');
@@ -302,27 +304,48 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
       style={{ width }}
       className="relative max-w-[90vw] h-full bg-[#141922] border-r border-white/[0.08] flex flex-col shrink-0 z-20"
     >
-      {/* Drag handle to resize the sidebar (double-click resets) */}
+      {/* Drag handle to resize the sidebar (double-click resets). Width is previewed while dragging
+          and saved once on release; touch-none keeps touch drags from scrolling the page. */}
       <div
         role="separator"
         aria-orientation="vertical"
-        onDoubleClick={() => onWidthChange(SIDEBAR_DEFAULT_WIDTH)}
+        onDoubleClick={() => onWidthCommit(SIDEBAR_DEFAULT_WIDTH)}
         onPointerDown={(e) => {
           e.preventDefault();
+          const handle = e.currentTarget;
+          const pointerId = e.pointerId;
           const startX = e.clientX;
           const startW = width;
-          const move = (ev: PointerEvent) =>
-            onWidthChange(clampSidebarWidth(startW + ev.clientX - startX));
-          const up = () => {
-            window.removeEventListener('pointermove', move);
-            window.removeEventListener('pointerup', up);
-            document.body.style.cursor = '';
+          let last = startW;
+          const move = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            last = clampSidebarWidth(startW + ev.clientX - startX);
+            onWidthChange(last);
           };
+          const end = (ev: PointerEvent) => {
+            if (ev.pointerId !== pointerId) return;
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', end);
+            window.removeEventListener('pointercancel', end);
+            document.body.style.cursor = '';
+            try {
+              handle.releasePointerCapture(pointerId);
+            } catch {
+              // capture already released
+            }
+            onWidthCommit(last);
+          };
+          try {
+            handle.setPointerCapture(pointerId);
+          } catch {
+            // ignore browsers without pointer capture
+          }
           document.body.style.cursor = 'col-resize';
           window.addEventListener('pointermove', move);
-          window.addEventListener('pointerup', up);
+          window.addEventListener('pointerup', end);
+          window.addEventListener('pointercancel', end);
         }}
-        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
+        className="absolute top-0 -right-1 w-2 h-full cursor-col-resize touch-none z-30 hover:bg-sky-500/30 active:bg-sky-500/50 transition-colors"
       />
       {/* Tab Bar */}
       <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
@@ -351,6 +374,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         </div>
         <button
           onClick={onClose}
+          aria-label={t.inspector.closePanel}
+          title={t.inspector.closePanel}
           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors shrink-0"
         >
           <X className="w-4 h-4" />

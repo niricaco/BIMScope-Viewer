@@ -64,11 +64,11 @@ export const en = {
     desc: 'The browser WebGL context was temporarily released. Recovery is automatic, or reload the page.',
   },
   inspector: {
+    closePanel: 'Close panel',
     modelsTab: 'Files',
     layersTab: 'Layers',
     clashTab: 'Clash',
     measureTab: 'Measure',
-    elementTab: 'Element',
     noModels: 'No models loaded.',
     openMore: 'Open Models',
     loadSample: 'Load Sample Project',

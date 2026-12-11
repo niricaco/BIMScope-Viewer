@@ -64,11 +64,11 @@ export const hu = {
     desc: 'A böngésző WebGL kontextusa átmenetileg felszabadult. A helyreállítás automatikus, vagy frissítsd az oldalt.',
   },
   inspector: {
+    closePanel: 'Panel bezárása',
     modelsTab: 'Fájlok',
     layersTab: 'Rétegek',
     clashTab: 'Ütközés',
     measureTab: 'Mérés',
-    elementTab: 'Elem',
     noModels: 'Nincs betöltött modell.',
     openMore: 'Modellek megnyitása',
     loadSample: 'Minta projekt betöltése',

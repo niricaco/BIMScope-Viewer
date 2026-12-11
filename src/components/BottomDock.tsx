@@ -97,6 +97,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       {/* Collapse / Expand toggle */}
       <button
         onClick={onToggleCollapse}
+        aria-expanded={!collapsed}
         className="pointer-events-auto mb-1.5 px-3 py-1 rounded-md bg-[#141922]/95 border border-white/10 text-[11px] font-medium text-slate-300 hover:text-white flex items-center gap-1.5 transition-colors whitespace-nowrap"
       >
         {collapsed ? (

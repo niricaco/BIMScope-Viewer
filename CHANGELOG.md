@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.4.3] - 2026-12-11
+
+- **Sidebar resize: touch-safe and saved on release.** Dragging the sidebar edge works with touch and no longer gets stuck on pointer cancel; the width is saved once when you let go.
+- **Accessibility.** The Properties panel close button has a label and tooltip (EN/HU); the dock toggle reports its expanded state.
+- **Cleanup.** Removed an unused translation key and made the DXF layers e2e test wait for the layers to appear.
+
 ## [1.4.2] - 2026-12-11
 
 - **Testable core logic.** Section clipping planes, the edge build budget (largest first, cap), the colour decision (neutral colours, manual colour, Override all) and the measurement label declutter moved into pure functions with unit tests. Behaviour is unchanged.
