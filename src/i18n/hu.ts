@@ -75,7 +75,7 @@ export const hu = {
     elementsText: 'elem',
     alignShared: 'Igazítás közös koordináta-origóhoz (Site / Project)',
     opacity: 'Átlátszóság:',
-    tint: 'Színezés',
+    tint: 'Egy szín',
     zoomToModel: 'Ugrás a modellre',
     downloadModel: 'Fájl letöltése',
     removeModel: 'Modell törlése',

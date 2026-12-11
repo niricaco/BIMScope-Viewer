@@ -112,6 +112,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
   const [snapKind, setSnapKind] = useState<'none' | 'surface' | 'vertex'>('none');
 
+  const lastCameraSeqRef = useRef<number | null>(null);
   const stateRef = useRef({
     models,
     hiddenTypes,
@@ -1777,6 +1778,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref || !cameraCommand) return;
+    // Apply each command once; re-running on `models` changes (tint, opacity...) must not move the camera.
+    if (lastCameraSeqRef.current === cameraCommand.seq) return;
+    lastCameraSeqRef.current = cameraCommand.seq;
     ref.applyCameraCommand(cameraCommand);
   }, [cameraCommand, models]);
 

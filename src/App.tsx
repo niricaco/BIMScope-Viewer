@@ -103,8 +103,8 @@ export default function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
-  const [colorByCategory, setColorByCategory] = useState(false);
-  const [colorOverrideAll, setColorOverrideAll] = useState(true);
+  const [colorByCategory, setColorByCategory] = useState(true);
+  const [colorOverrideAll, setColorOverrideAll] = useState(false);
   const [categoryColors, setCategoryColors] = useState<CategoryColorMap>({});
   const categoryColorsRef = useRef<CategoryColorMap>({});
   categoryColorsRef.current = categoryColors;

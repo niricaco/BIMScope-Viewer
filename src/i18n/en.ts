@@ -75,7 +75,7 @@ export const en = {
     elementsText: 'elements',
     alignShared: 'Align to shared coordinate origin (Site / Project)',
     opacity: 'Opacity:',
-    tint: 'Tint',
+    tint: 'Single colour',
     zoomToModel: 'Zoom to model',
     downloadModel: 'Download file',
     removeModel: 'Remove model',
