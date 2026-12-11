@@ -103,6 +103,7 @@ export default function App() {
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
   const [showGrid, setShowGrid] = useState(true);
+  const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
   const [showEdges, setShowEdges] = useState<boolean>(() => {
     try {
       return localStorage.getItem('bimscope_show_edges') !== '0';
@@ -1125,6 +1126,7 @@ export default function App() {
             bgColor={bgColor}
             showGrid={showGrid}
             showEdges={showEdges}
+            onEdgeProgress={setEdgeProgress}
             xrayMode={xrayMode}
             colorByCategory={colorByCategory}
             colorOverrideAll={colorOverrideAll}
@@ -1226,6 +1228,7 @@ export default function App() {
                 onChangeBgColor={handleChangeBgColor}
                 showEdges={showEdges}
                 onToggleEdges={() => setShowEdges((v) => !v)}
+                edgeProgress={edgeProgress}
                 xrayMode={xrayMode}
                 onToggleXray={() => setXrayMode((v) => !v)}
                 colorByCategory={colorByCategory}

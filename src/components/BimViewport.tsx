@@ -38,6 +38,7 @@ interface BimViewportProps {
   bgColor: string;
   showGrid: boolean;
   showEdges: boolean;
+  onEdgeProgress?: (pct: number | null) => void;
   xrayMode: boolean;
   colorByCategory: boolean;
   colorOverrideAll: boolean;
@@ -186,6 +187,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   bgColor,
   showGrid,
   showEdges,
+  onEdgeProgress,
   xrayMode,
   colorByCategory,
   colorOverrideAll,
@@ -1799,6 +1801,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (!showEdges) {
         setEdgesLimited(false);
         clearEdges();
+        onEdgeProgress?.(null);
         ref.requestRender();
         return;
       }
@@ -1832,9 +1835,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       candidates.sort((a, b) => b.size - a.size);
+      onEdgeProgress?.(0);
 
       outer: {
-        for (const { el } of candidates) {
+        for (let ci = 0; ci < candidates.length; ci++) {
+          const { el } = candidates[ci];
 
           for (const m of el.meshes) {
             const idx = m.geometry.getIndex();
@@ -1873,6 +1878,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
 
           if (performance.now() - sliceStart > 30) {
+            onEdgeProgress?.(Math.round(((ci + 1) / candidates.length) * 100));
             await new Promise((r) => setTimeout(r, 0));
             if (cancelled) return;
             sliceStart = performance.now();
@@ -1883,6 +1889,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       setEdgesLimited(limited);
 
       clearEdges();
+      onEdgeProgress?.(null);
       if (totalFloats > 0) {
         const merged = new Float32Array(totalFloats);
         let offset = 0;
