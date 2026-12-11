@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Edges: progress indicator.** The Edges button shows a spinner and a percentage while edges are built on large models, so the build no longer looks like it did nothing.
 - **License change: MIT → AGPL-3.0-or-later.** Copyright holder: Peter Kubis. Attribution and trademark terms are in [NOTICE](./NOTICE) (AGPL section 7); the "BIMScope" name and logo are not licensed. The Controls/Help panel now shows the author, licence and source link (EN/HU).
 
 ## v1.0.0 — First open-source release

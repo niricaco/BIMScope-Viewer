@@ -18,6 +18,7 @@ export const hu = {
     select: 'Kijelölés',
     measure: 'Mérés',
     edges: 'Élek',
+    edgesBuilding: 'Élek építése…',
     colorByCategory: 'Színek',
     xray: 'Röntgen',
     section: 'Metszet',

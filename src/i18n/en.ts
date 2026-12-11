@@ -18,6 +18,7 @@ export const en = {
     select: 'Select',
     measure: 'Measure',
     edges: 'Edges',
+    edgesBuilding: 'Building edges…',
     colorByCategory: 'Colours',
     xray: 'X-Ray',
     section: 'Section',

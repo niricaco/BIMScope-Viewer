@@ -7,6 +7,7 @@ import {
   Eye,
   Footprints,
   Grid3x3,
+  LoaderCircle,
   Maximize2,
   MousePointer,
   Orbit,
@@ -31,6 +32,7 @@ export interface BottomDockProps {
   onChangeBgColor: (hex: string) => void;
   showEdges: boolean;
   onToggleEdges: () => void;
+  edgeProgress?: number | null;
   xrayMode: boolean;
   onToggleXray: () => void;
   colorByCategory: boolean;
@@ -61,6 +63,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onChangeBgColor,
   showEdges,
   onToggleEdges,
+  edgeProgress,
   xrayMode,
   onToggleXray,
   colorByCategory,
@@ -324,8 +327,16 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
                 }`}
               >
-                <Box className="w-3.5 h-3.5" />
-                <span>{t.viewport.edges}</span>
+                {edgeProgress != null ? (
+                  <LoaderCircle className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <Box className="w-3.5 h-3.5" />
+                )}
+                <span>
+                  {edgeProgress != null
+                    ? `${t.viewport.edgesBuilding} ${edgeProgress}%`
+                    : t.viewport.edges}
+                </span>
               </button>
               <button
                 onClick={onToggleXray}
