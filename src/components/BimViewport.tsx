@@ -374,7 +374,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const activeTouchPointers = new Set<number>();
     let suppressTouchSelect = false;
 
-    function computeVisibleSceneBox(): THREE.Box3 {
+    function computeVisibleSceneBox(allowFallback = true): THREE.Box3 {
       const s = stateRef.current;
       const box = new THREE.Box3();
       const hasClashFilter = s.isolateClashes && s.clashes.length > 0;
@@ -412,7 +412,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
         }
       }
-      if (box.isEmpty()) {
+      if (box.isEmpty() && allowFallback) {
         box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 8, 10));
       }
       return box;
@@ -716,7 +716,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'fit') {
-        const sceneBox = computeVisibleSceneBox();
+        const sceneBox = computeVisibleSceneBox(false);
+        // Nothing visible (no models, all hidden): leave the camera untouched.
+        if (sceneBox.isEmpty()) return;
         sceneBox.getCenter(center);
 
         // Compute camera direction vectors from current orientation
@@ -794,6 +796,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           fitDistance = Math.max(maxZ + 50, 100);
         }
 
+        if (!Number.isFinite(fitDistance) || !Number.isFinite(center.x + center.y + center.z)) return;
         transition.targetLook.copy(center);
         transition.targetPos.copy(center).addScaledVector(camBack, fitDistance);
         transition.keepOrientation = true;
