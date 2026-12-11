@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { ClashGroupConfig, groupIdsOf, groupLabel, shouldTestPair } from '../utils/clashGroups';
+import { SweepAndPrune } from '../utils/broadPhase';
+import { ClashGroupConfig, compileGroupRules, groupIdsOf, groupLabel, shouldTestPairCompiled } from '../utils/clashGroups';
 import { ClashRecord, IfcElementRecord, LoadedIfcModel } from '../types/bim';
 
 export type ClashTargetFilter =
@@ -198,22 +199,33 @@ function minDistanceBetweenPointsAndTri(
   return best;
 }
 
-export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
-  const {
-    models,
-    targetA,
-    targetB,
-    toleranceMm,
-    hiddenTypes,
-    hiddenStoreys,
-    visibleOnly,
-    groups: groupCfg,
-  } = options;
+/** Maximum number of clashes reported; the run stops and flags `truncated` beyond this. */
+export const MAX_CLASH_RESULTS = 5000;
 
-  const listA: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
-  const listB: { model: LoadedIfcModel; el: IfcElementRecord }[] = [];
-  const elementGroups = new Map<string, string[]>();
+export interface ClashRunResult {
+  clashes: ClashRecord[];
+  /** True when the run stopped at MAX_CLASH_RESULTS. */
+  truncated: boolean;
+}
 
+interface Item {
+  model: LoadedIfcModel;
+  el: IfcElementRecord;
+  inA: boolean;
+  inB: boolean;
+  groups: number[];
+}
+
+/**
+ * The clash run as a resumable job: it `yield`s the progress (0..1) regularly so a caller can keep the UI
+ * responsive and allow cancelling. Broad phase = sweep-and-prune on the element boxes; only overlapping
+ * pairs reach the group rules and the triangle-level narrow phase.
+ */
+export function* clashJob(options: ClashRunOptions): Generator<number, ClashRunResult, void> {
+  const { models, targetA, targetB, toleranceMm, hiddenTypes, hiddenStoreys, visibleOnly, groups: groupCfg } = options;
+  const rules = groupCfg ? compileGroupRules(groupCfg) : null;
+
+  const items: Item[] = [];
   for (const model of models) {
     model.group.updateMatrixWorld(true);
     for (const el of model.elements.values()) {
@@ -225,22 +237,12 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
           el.worldBox.union(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld));
         }
       }
-
-      if (visibleOnly && !isElementVisible(model, el, hiddenTypes, hiddenStoreys)) {
-        continue;
-      }
-      if (groupCfg) {
-        listA.push({ model, el });
-        listB.push({ model, el });
-        elementGroups.set(el.id, groupIdsOf(model.fileName, el.ifcType, groupCfg.groups));
-        continue;
-      }
-      if (matchesFilter(model, el, targetA)) {
-        listA.push({ model, el });
-      }
-      if (matchesFilter(model, el, targetB)) {
-        listB.push({ model, el });
-      }
+      if (visibleOnly && !isElementVisible(model, el, hiddenTypes, hiddenStoreys)) continue;
+      if (el.worldBox.isEmpty()) continue;
+      const inA = rules ? true : matchesFilter(model, el, targetA);
+      const inB = rules ? true : matchesFilter(model, el, targetB);
+      if (!inA && !inB) continue;
+      items.push({ model, el, inA, inB, groups: rules ? rules.indicesOf(model.fileName, el.ifcType) : [] });
     }
   }
 
@@ -250,146 +252,151 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
 
   const clashes: ClashRecord[] = [];
   const seenPairs = new Set<string>();
-  const expandedBoxA = new THREE.Box3();
   const intersectBox = new THREE.Box3();
   const clipBox = new THREE.Box3();
+  const expandedBoxA = new THREE.Box3();
+  let truncated = false;
 
-  for (const itemA of listA) {
+  const sweep = new SweepAndPrune(items.map((i) => i.el.worldBox), toleranceM);
+  yield 0;
+  let visited = 0;
+
+  for (const [p, q] of sweep.pairs()) {
+    visited++;
+    if (visited % 4096 === 0) yield sweep.progress;
+    const ip = items[p];
+    const iq = items[q];
+    if (ip.el.id === iq.el.id) continue;
+
+    // Orientation: A must be in the A list and B in the B list
+    let itemA: Item;
+    let itemB: Item;
+    if (ip.inA && iq.inB && iq.inA && ip.inB) {
+      [itemA, itemB] = ip.el.id < iq.el.id ? [ip, iq] : [iq, ip];
+    } else if (ip.inA && iq.inB) {
+      [itemA, itemB] = [ip, iq];
+    } else if (iq.inA && ip.inB) {
+      [itemA, itemB] = [iq, ip];
+    } else {
+      continue;
+    }
+
+    if (rules && !shouldTestPairCompiled(itemA.groups, itemB.groups, rules)) continue;
+
     const boxA = itemA.el.worldBox;
-    if (boxA.isEmpty()) continue;
+    const boxB = itemB.el.worldBox;
 
+    // Exact physical box intersection (without tolerance expansion)
+    intersectBox.copy(boxA).intersect(boxB);
+    const hasBoxOverlap = !intersectBox.isEmpty();
+
+    let penetrationM = 0;
+    if (hasBoxOverlap) {
+      const size = new THREE.Vector3();
+      intersectBox.getSize(size);
+      penetrationM = Math.min(size.x, size.y, size.z);
+      // Ignore mere flush face contacts (< 5mm) when running pure hard clash (0mm)
+      if (toleranceM === 0 && penetrationM < flushIgnoreM) continue;
+    }
+
+    const pairKey =
+      itemA.el.id < itemB.el.id ? `${itemA.el.id}__${itemB.el.id}` : `${itemB.el.id}__${itemA.el.id}`;
+    if (seenPairs.has(pairKey)) continue;
+
+    // Narrow phase: Triangle-level verification inside the overlapping clip region
     expandedBoxA.copy(boxA).expandByScalar(toleranceM);
+    clipBox.copy(expandedBoxA).intersect(boxB).expandByScalar(0.02);
+    const trisA = extractTrianglesInBox(itemA.el.meshes, clipBox);
+    const trisB = extractTrianglesInBox(itemB.el.meshes, clipBox);
 
-    for (const itemB of listB) {
-      if (itemA.el.id === itemB.el.id) continue;
-      if (groupCfg) {
-        // both lists hold every element: visit each pair once, then apply the group rules
-        if (itemA.el.id > itemB.el.id) continue;
-        const gA = elementGroups.get(itemA.el.id) ?? [];
-        const gB = elementGroups.get(itemB.el.id) ?? [];
-        if (!shouldTestPair(gA, gB, groupCfg)) continue;
-      }
+    if (trisA.length === 0 || trisB.length === 0) continue;
 
-      const pairKey =
-        itemA.el.id < itemB.el.id
-          ? `${itemA.el.id}__${itemB.el.id}`
-          : `${itemB.el.id}__${itemA.el.id}`;
-      if (seenPairs.has(pairKey)) continue;
+    let confirmedHard = false;
+    let minClearance = Infinity;
+    const clashRegion = new THREE.Box3();
 
-      const boxB = itemB.el.worldBox;
-      if (boxB.isEmpty()) continue;
-
-      if (!expandedBoxA.intersectsBox(boxB)) continue;
-
-      // Exact physical box intersection (without tolerance expansion)
-      intersectBox.copy(boxA).intersect(boxB);
-      const hasBoxOverlap = !intersectBox.isEmpty();
-
-      let penetrationM = 0;
-      if (hasBoxOverlap) {
-        const size = new THREE.Vector3();
-        intersectBox.getSize(size);
-        penetrationM = Math.min(size.x, size.y, size.z);
-        // Ignore mere flush face contacts (< 5mm) when running pure hard clash (0mm)
-        if (toleranceM === 0 && penetrationM < flushIgnoreM) {
-          continue;
-        }
-      }
-
-      // Narrow phase: Triangle-level verification inside the overlapping clip region
-      clipBox.copy(expandedBoxA).intersect(boxB).expandByScalar(0.02);
-      const trisA = extractTrianglesInBox(itemA.el.meshes, clipBox);
-      const trisB = extractTrianglesInBox(itemB.el.meshes, clipBox);
-
-      if (trisA.length === 0 || trisB.length === 0) continue;
-
-      let confirmedHard = false;
-      let minClearance = Infinity;
-      const clashRegion = new THREE.Box3();
-
-      for (const tA of trisA) {
-        for (const tB of trisB) {
-          if (tA.box.intersectsBox(tB.box)) {
-            if (trianglesIntersect(tA.p0, tA.p1, tA.p2, tB.p0, tB.p1, tB.p2)) {
-              confirmedHard = true;
-              const overlap = tA.box.clone().intersect(tB.box);
-              clashRegion.union(overlap);
-            }
-          }
-          if (!confirmedHard && toleranceM > 0) {
-            const d1 = minDistanceBetweenPointsAndTri([tA.p0, tA.p1, tA.p2], tB);
-            const d2 = minDistanceBetweenPointsAndTri([tB.p0, tB.p1, tB.p2], tA);
-            const d = Math.min(d1, d2);
-            if (d < minClearance) minClearance = d;
-            if (d <= toleranceM) {
-              clashRegion.union(tA.box.clone().expandByScalar(0.02));
-            }
+    for (const tA of trisA) {
+      for (const tB of trisB) {
+        if (tA.box.intersectsBox(tB.box)) {
+          if (trianglesIntersect(tA.p0, tA.p1, tA.p2, tB.p0, tB.p1, tB.p2)) {
+            confirmedHard = true;
+            const overlap = tA.box.clone().intersect(tB.box);
+            clashRegion.union(overlap);
           }
         }
-        if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 4000) {
-          break;
+        if (!confirmedHard && toleranceM > 0) {
+          const d1 = minDistanceBetweenPointsAndTri([tA.p0, tA.p1, tA.p2], tB);
+          const d2 = minDistanceBetweenPointsAndTri([tB.p0, tB.p1, tB.p2], tA);
+          const d = Math.min(d1, d2);
+          if (d < minClearance) minClearance = d;
+          if (d <= toleranceM) {
+            clashRegion.union(tA.box.clone().expandByScalar(0.02));
+          }
         }
       }
-
-      // Also check complete containment (when small element B is completely inside solid element A without edge crossing)
-      if (!confirmedHard && hasBoxOverlap && penetrationM > flushIgnoreM) {
-        // Test ray from center of intersectBox against A and B
-        const center = new THREE.Vector3();
-        intersectBox.getCenter(center);
-        const insideA = boxA.containsPoint(center);
-        const insideB = boxB.containsPoint(center);
-        if (insideA && insideB && trisA.length > 0 && trisB.length > 0) {
-          confirmedHard = true;
-          clashRegion.copy(intersectBox);
-        }
+      if (confirmedHard && clashRegion.isEmpty() === false && trisA.length * trisB.length > 4000) {
+        break;
       }
+    }
 
-      if (!confirmedHard && (toleranceM === 0 || minClearance > toleranceM)) {
-        continue;
-      }
-
-      seenPairs.add(pairKey);
-
-      const finalBox = !clashRegion.isEmpty()
-        ? clashRegion
-        : !intersectBox.isEmpty()
-          ? intersectBox
-          : clipBox;
-
+    // Also check complete containment (when small element B is completely inside solid element A without edge crossing)
+    if (!confirmedHard && hasBoxOverlap && penetrationM > flushIgnoreM) {
       const center = new THREE.Vector3();
-      finalBox.getCenter(center);
+      intersectBox.getCenter(center);
+      const insideA = boxA.containsPoint(center);
+      const insideB = boxB.containsPoint(center);
+      if (insideA && insideB) {
+        confirmedHard = true;
+        clashRegion.copy(intersectBox);
+      }
+    }
 
-      const penMm = confirmedHard
-        ? Math.max(1, Math.round(penetrationM * 1000))
-        : -Math.round(minClearance * 1000);
+    // a narrow phase can be slow: give the caller a chance to breathe after each one
+    yield sweep.progress;
 
-      clashes.push({
-        id: pairKey,
-        index: 0,
-        severity: confirmedHard ? 'hard' : 'clearance',
-        status: 'open',
-        modelAId: itemA.model.id,
-        modelAName: itemA.model.fileName,
-        elementAExpressID: itemA.el.expressID,
-        elementAName: itemA.el.name,
-        elementAType: itemA.el.ifcType,
-        modelBId: itemB.model.id,
-        modelBName: itemB.model.fileName,
-        elementBExpressID: itemB.el.expressID,
-        elementBName: itemB.el.name,
-        elementBType: itemB.el.ifcType,
-        intersectionCenter: [center.x, center.y, center.z],
-        intersectionMin: [finalBox.min.x, finalBox.min.y, finalBox.min.z],
-        intersectionMax: [finalBox.max.x, finalBox.max.y, finalBox.max.z],
-        penetrationMm: penMm,
-        storeyName: itemA.el.storeyName || itemB.el.storeyName,
-        ...(groupCfg
-          ? {
-              groupAName: groupLabel(elementGroups.get(itemA.el.id) ?? [], groupCfg),
-              groupBName: groupLabel(elementGroups.get(itemB.el.id) ?? [], groupCfg),
-            }
-          : {}),
-      });
+    if (!confirmedHard && (toleranceM === 0 || minClearance > toleranceM)) continue;
+
+    seenPairs.add(pairKey);
+
+    const finalBox = !clashRegion.isEmpty() ? clashRegion : !intersectBox.isEmpty() ? intersectBox : clipBox;
+    const center = new THREE.Vector3();
+    finalBox.getCenter(center);
+
+    const penMm = confirmedHard
+      ? Math.max(1, Math.round(penetrationM * 1000))
+      : -Math.round(minClearance * 1000);
+
+    clashes.push({
+      id: pairKey,
+      index: 0,
+      severity: confirmedHard ? 'hard' : 'clearance',
+      status: 'open',
+      modelAId: itemA.model.id,
+      modelAName: itemA.model.fileName,
+      elementAExpressID: itemA.el.expressID,
+      elementAName: itemA.el.name,
+      elementAType: itemA.el.ifcType,
+      modelBId: itemB.model.id,
+      modelBName: itemB.model.fileName,
+      elementBExpressID: itemB.el.expressID,
+      elementBName: itemB.el.name,
+      elementBType: itemB.el.ifcType,
+      intersectionCenter: [center.x, center.y, center.z],
+      intersectionMin: [finalBox.min.x, finalBox.min.y, finalBox.min.z],
+      intersectionMax: [finalBox.max.x, finalBox.max.y, finalBox.max.z],
+      penetrationMm: penMm,
+      storeyName: itemA.el.storeyName || itemB.el.storeyName,
+      ...(groupCfg
+        ? {
+            groupAName: groupLabel(groupIdsOf(itemA.model.fileName, itemA.el.ifcType, groupCfg.groups), groupCfg),
+            groupBName: groupLabel(groupIdsOf(itemB.model.fileName, itemB.el.ifcType, groupCfg.groups), groupCfg),
+          }
+        : {}),
+    });
+
+    if (clashes.length >= MAX_CLASH_RESULTS) {
+      truncated = true;
+      break;
     }
   }
 
@@ -397,10 +404,38 @@ export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
     if (a.severity !== b.severity) return a.severity === 'hard' ? -1 : 1;
     return b.penetrationMm - a.penetrationMm;
   });
-
   clashes.forEach((c, idx) => {
     c.index = idx + 1;
   });
 
-  return clashes;
+  return { clashes, truncated };
+}
+
+/** Synchronous run (tests, small models). */
+export function runClashDetection(options: ClashRunOptions): ClashRecord[] {
+  const job = clashJob(options);
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value.clashes;
+  }
+}
+
+/** Run without freezing the UI: works in ~25 ms slices, reports progress (0..1) and can be cancelled. */
+export async function runClashDetectionAsync(
+  options: ClashRunOptions,
+  hooks: { onProgress?: (fraction: number) => void; signal?: { cancelled: boolean } } = {}
+): Promise<ClashRunResult | null> {
+  const job = clashJob(options);
+  let sliceStart = performance.now();
+  for (;;) {
+    const r = job.next();
+    if (r.done) return r.value;
+    if (hooks.signal?.cancelled) return null;
+    if (performance.now() - sliceStart > 25) {
+      hooks.onProgress?.(r.value);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (hooks.signal?.cancelled) return null;
+      sliceStart = performance.now();
+    }
+  }
 }

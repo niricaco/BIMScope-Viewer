@@ -15,7 +15,7 @@ import { buildLabel } from './buildInfo';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
 import { emptyGroupConfig, parseGroupConfig, serializeGroupConfig, type ClashGroupConfig } from './utils/clashGroups';
 import { PropertiesPanel } from './components/PropertiesPanel';
-import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
+import { ClashTargetFilter, MAX_CLASH_RESULTS, runClashDetectionAsync } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
@@ -910,25 +910,42 @@ export default function App() {
     });
   };
 
-  const handleRunClashDetection = () => {
-    const results = runClashDetection({
-      models,
-      targetA: clashTargetA,
-      targetB: clashTargetB,
-      groups: clashMode === 'groups' ? clashGroupConfig : undefined,
-      toleranceMm: clashToleranceMm,
-      hiddenTypes,
-      hiddenStoreys,
-      visibleOnly: clashVisibleOnly,
-    });
-    setClashes(results);
-    setClashHasRun(true);
-    setActiveClashId(results[0]?.id ?? null);
-    if (results[0]) {
-      issueCameraCommand({
-        type: 'focus-point',
-        point: results[0].intersectionCenter,
-      });
+  const [clashProgress, setClashProgress] = useState<number | null>(null);
+  const clashCancelRef = useRef<{ cancelled: boolean } | null>(null);
+
+  const handleRunClashDetection = async () => {
+    if (clashCancelRef.current) return;
+    const signal = { cancelled: false };
+    clashCancelRef.current = signal;
+    setClashProgress(0);
+    try {
+      const res = await runClashDetectionAsync(
+        {
+          models,
+          targetA: clashTargetA,
+          targetB: clashTargetB,
+          groups: clashMode === 'groups' ? clashGroupConfig : undefined,
+          toleranceMm: clashToleranceMm,
+          hiddenTypes,
+          hiddenStoreys,
+          visibleOnly: clashVisibleOnly,
+        },
+        { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal }
+      );
+      if (!res) return; // cancelled
+      setClashes(res.clashes);
+      setClashHasRun(true);
+      setActiveClashId(res.clashes[0]?.id ?? null);
+      if (res.truncated) setErrorMsg(t.error.clashTruncated.replace('{n}', String(MAX_CLASH_RESULTS)));
+      if (res.clashes[0]) {
+        issueCameraCommand({
+          type: 'focus-point',
+          point: res.clashes[0].intersectionCenter,
+        });
+      }
+    } finally {
+      clashCancelRef.current = null;
+      setClashProgress(null);
     }
   };
 
@@ -1201,6 +1218,10 @@ export default function App() {
           onChangeClashToleranceMm={setClashToleranceMm}
           onToggleClashVisibleOnly={() => setClashVisibleOnly((v) => !v)}
           onToggleIsolateClashes={() => setIsolateClashes((v) => !v)}
+          clashProgress={clashProgress}
+          onCancelClash={() => {
+            if (clashCancelRef.current) clashCancelRef.current.cancelled = true;
+          }}
           onRunClashDetection={handleRunClashDetection}
           onClearClashes={() => {
             setClashes([]);

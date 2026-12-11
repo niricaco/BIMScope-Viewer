@@ -113,3 +113,59 @@ export function parseGroupConfig(text: string): ClashGroupConfig {
   );
   return { groups, disabledPairs };
 }
+
+/** Numeric form of the rules for fast pair checks: groups become indices, disabled pairs a boolean matrix. */
+export interface CompiledGroupRules {
+  /** Index used for "ungrouped" (= number of groups). */
+  ungrouped: number;
+  ungroupedArr: number[];
+  /** `allowed[a * size + b]` = 1 when the pair of group indices is tested (never for a group with itself). */
+  allowed: Uint8Array;
+  size: number;
+  /** Group indices of an element; an empty array means ungrouped. Cached per model file + type. */
+  indicesOf: (fileName: string, ifcType: string) => number[];
+}
+
+export function compileGroupRules(cfg: ClashGroupConfig): CompiledGroupRules {
+  const G = cfg.groups.length;
+  const size = G + 1;
+  const index = new Map(cfg.groups.map((g, i) => [g.id, i] as const));
+  index.set(UNGROUPED, G);
+  const allowed = new Uint8Array(size * size);
+  const ids = [...cfg.groups.map((g) => g.id), UNGROUPED];
+  for (let a = 0; a < size; a++) {
+    for (let b = 0; b < size; b++) {
+      allowed[a * size + b] = isPairEnabled(cfg, ids[a], ids[b]) ? 1 : 0;
+    }
+  }
+  const cache = new Map<string, number[]>();
+  return {
+    ungrouped: G,
+    ungroupedArr: [G],
+    allowed,
+    size,
+    indicesOf: (fileName, ifcType) => {
+      const key = `${fileName}\u0000${ifcType}`;
+      let v = cache.get(key);
+      if (!v) {
+        v = groupIdsOf(fileName, ifcType, cfg.groups).map((id) => index.get(id)!);
+        cache.set(key, v);
+      }
+      return v;
+    },
+  };
+}
+
+/** Same rule as `shouldTestPair`, on compiled data and without allocating. */
+export function shouldTestPairCompiled(a: number[], b: number[], r: CompiledGroupRules): boolean {
+  if (a.length <= 1 && b.length <= 1) {
+    const x = a.length ? a[0] : r.ungrouped;
+    const y = b.length ? b[0] : r.ungrouped;
+    return r.allowed[x * r.size + y] === 1;
+  }
+  const A = a.length ? a : r.ungroupedArr;
+  const B = b.length ? b : r.ungroupedArr;
+  for (const x of A) if (x !== r.ungrouped && B.includes(x)) return false;
+  for (const x of A) for (const y of B) if (r.allowed[x * r.size + y] === 1) return true;
+  return false;
+}

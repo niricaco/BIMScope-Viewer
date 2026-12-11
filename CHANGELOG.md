@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.6.1] - 2026-12-11
+
+- **Clash detection is fast on big models.** The all-pairs loop is replaced by a sweep-and-prune broad phase, so only elements whose boxes actually overlap are looked at (50,000 elements finish in well under a second before the narrow phase instead of tens of seconds). Group rules run on numeric group indices and a precompiled matrix.
+- **No more frozen UI while checking.** The run works in short time slices, shows its progress on the button and can be **cancelled**. Results are capped at 5,000 clashes; a notice appears when the cap is reached.
+
 ## [1.6.0] - 2026-12-11
 
 - **Group-based clash detection.** The Clash tab has a new **Groups** mode next to the classic A vs B. Sort models or layers into named groups (e.g. "Building 1", "MEP", "Sprinkler"); nothing is tested inside a group, while layers in no group are tested freely against each other and every group. A matrix switches each pair of groups on or off. **Models 1-to-1** is a quick mode (one group per loaded model). The rules can be saved to and loaded from a JSON file and are remembered in the browser. Results show the group names in the list and in the CSV export (new columns Group A / Group B).

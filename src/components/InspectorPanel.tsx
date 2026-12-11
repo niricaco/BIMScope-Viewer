@@ -100,6 +100,8 @@ interface InspectorPanelProps {
   onChangeClashToleranceMm: (mm: number) => void;
   onToggleClashVisibleOnly: () => void;
   onToggleIsolateClashes: () => void;
+  clashProgress: number | null;
+  onCancelClash: () => void;
   onRunClashDetection: () => void;
   onClearClashes: () => void;
   onSelectClash: (clash: ClashRecord) => void;
@@ -241,6 +243,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onChangeClashToleranceMm,
     onToggleClashVisibleOnly,
     onToggleIsolateClashes,
+    clashProgress,
+    onCancelClash,
     onRunClashDetection,
     onClearClashes,
     onSelectClash,
@@ -918,14 +922,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               </label>
 
               <div className="flex items-center gap-2 pt-1">
-                <button
-                  onClick={onRunClashDetection}
-                  disabled={models.length === 0}
-                  className="flex-1 px-3 py-2 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>{t.inspector.runClash}</span>
-                </button>
+                {clashProgress === null ? (
+                  <button
+                    onClick={onRunClashDetection}
+                    disabled={models.length === 0}
+                    className="flex-1 px-3 py-2 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <AlertTriangle className="w-3.5 h-3.5" />
+                    <span>{t.inspector.runClash}</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={onCancelClash}
+                    className="flex-1 px-3 py-2 rounded-lg bg-slate-600 hover:bg-slate-500 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span className="tabular-nums">
+                      {t.inspector.clashRunning} {clashProgress}% · {t.inspector.cancelClash}
+                    </span>
+                  </button>
+                )}
                 {clashes.length > 0 && (
                   <button
                     onClick={onClearClashes}
