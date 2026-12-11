@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { useTranslation } from '../i18n/useTranslation';
 import {
   ActiveTool,
   CameraPreset,
@@ -98,6 +99,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onPointerLockChange,
   onWalkSpeedChange,
 }) => {
+  const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
@@ -1705,10 +1707,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           />
           <span>
             {snapKind === 'vertex'
-              ? 'Sarokpont illesztve — Kattints a pont rögzítéséhez'
+              ? t.viewportSnap.vertex
               : snapKind === 'surface'
-                ? 'Felület kijelölve — Kattints két pontot a méréshez (Esc: mégse)'
-                : 'Vidd az egeret a modell felületére a méréshez'}
+                ? t.viewportSnap.surface
+                : t.viewportSnap.none}
           </span>
         </div>
       )}
@@ -1718,10 +1720,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#0E1116]/95 p-6">
           <div className="max-w-md text-center space-y-2 border border-white/10 bg-[#141922] p-6 rounded-xl">
             <h3 className="text-base font-semibold text-white">
-              3D grafikus környezet megszakadt
+              {t.viewportWebglLost.title}
             </h3>
             <p className="text-sm text-slate-400">
-              A böngésző WebGL kontextusa átmenetileg felszabadult. A helyreállítás automatikus, vagy frissítsd az oldalt.
+              {t.viewportWebglLost.desc}
             </p>
           </div>
         </div>

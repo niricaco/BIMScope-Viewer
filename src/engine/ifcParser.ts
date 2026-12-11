@@ -8,6 +8,9 @@ import {
   ModelBatchEntry,
 } from '../types/bim';
 import { getIfcCategoryMeta, MODEL_TINT_PALETTE } from '../utils/ifcCategories';
+import { en } from '../i18n/en';
+import { hu } from '../i18n/hu';
+import { Language } from '../i18n/LanguageContext';
 
 let ifcApiInstance: WebIFC.IfcAPI | null = null;
 let initPromise: Promise<WebIFC.IfcAPI> | null = null;
@@ -102,22 +105,23 @@ function createMirroredGeometry(source: THREE.BufferGeometry): THREE.BufferGeome
   return geom;
 }
 
-function formatIfcPropValue(val: unknown): string {
+function formatIfcPropValue(val: unknown, lang: Language = 'en'): string {
   if (val === null || val === undefined) return '—';
   if (typeof val === 'object' && val !== null && 'value' in val) {
     const inner = (val as { value: unknown }).value;
-    if (typeof inner === 'boolean') return inner ? 'Igen' : 'Nem';
+    if (typeof inner === 'boolean') return inner ? (lang === 'hu' ? 'Igen' : 'Yes') : (lang === 'hu' ? 'Nem' : 'No');
     if (typeof inner === 'number') return Number.isInteger(inner) ? String(inner) : inner.toFixed(3);
     return String(inner);
   }
-  if (typeof val === 'boolean') return val ? 'Igen' : 'Nem';
+  if (typeof val === 'boolean') return val ? (lang === 'hu' ? 'Igen' : 'Yes') : (lang === 'hu' ? 'Nem' : 'No');
   if (typeof val === 'number') return Number.isInteger(val) ? String(val) : val.toFixed(3);
   return String(val);
 }
 
 function buildStoreyLookup(
   api: WebIFC.IfcAPI,
-  modelID: number
+  modelID: number,
+  lang: Language = 'en'
 ): {
   elementToStorey: Map<number, { id: number; name: string; elevation: number }>;
   storeys: { id: number; name: string; elevation: number }[];
@@ -132,7 +136,7 @@ function buildStoreyLookup(
       const sid = storeyIds.get(i);
       const line = api.GetLine(modelID, sid, false);
       const name =
-        line?.Name?.value || line?.LongName?.value || `Szint #${sid}`;
+        line?.Name?.value || line?.LongName?.value || (lang === 'hu' ? `Szint #${sid}` : `Storey #${sid}`);
       const elevation =
         typeof line?.Elevation?.value === 'number' ? line.Elevation.value : 0;
       const info = { id: sid, name: String(name), elevation };
@@ -167,8 +171,10 @@ function buildStoreyLookup(
 async function buildPropertySetLookup(
   api: WebIFC.IfcAPI,
   modelID: number,
-  onProgress?: (progress: ParseProgressInfo) => void
+  onProgress?: (progress: ParseProgressInfo) => void,
+  lang: Language = 'en'
 ): Promise<Map<number, IfcPropertySetInfo[]>> {
+  const t = lang === 'hu' ? hu : en;
   const result = new Map<number, IfcPropertySetInfo[]>();
 
   try {
@@ -185,8 +191,8 @@ async function buildPropertySetLookup(
         if (now - lastYield > 16) {
           onProgress?.({
             percent: 28 + Math.round((i / Math.max(1, total)) * 16),
-            stage: 'Tulajdonságok kiolvasása...',
-            detail: `${i.toLocaleString('hu-HU')} / ${total.toLocaleString('hu-HU')} reláció`,
+            stage: t.loading.readingProps,
+            detail: `${i.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${total.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'reláció' : 'relations'}`,
           });
           await yieldToMain();
           lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -200,7 +206,7 @@ async function buildPropertySetLookup(
 
       const psetLine = api.GetLine(modelID, psetId, false);
       if (!psetLine) continue;
-      const psetName = psetLine?.Name?.value ? String(psetLine.Name.value) : `Tulajdonságok #${psetId}`;
+      const psetName = psetLine?.Name?.value ? String(psetLine.Name.value) : `${lang === 'hu' ? 'Tulajdonságok' : 'Properties'} #${psetId}`;
       const props: IfcPropertyItem[] = [];
 
       if (Array.isArray(psetLine.HasProperties)) {
@@ -211,7 +217,8 @@ async function buildPropertySetLookup(
           if (!propLine) continue;
           const pName = propLine?.Name?.value ? String(propLine.Name.value) : '';
           const pVal = formatIfcPropValue(
-            propLine?.NominalValue ?? propLine?.ListValues ?? propLine?.UpperBoundValue
+            propLine?.NominalValue ?? propLine?.ListValues ?? propLine?.UpperBoundValue,
+            lang
           );
           if (pName) props.push({ name: pName, value: pVal });
         }
@@ -229,7 +236,8 @@ async function buildPropertySetLookup(
               qLine?.AreaValue ??
               qLine?.VolumeValue ??
               qLine?.WeightValue ??
-              qLine?.CountValue
+              qLine?.CountValue,
+            lang
           );
           if (qName) props.push({ name: qName, value: qVal });
         }
@@ -291,8 +299,10 @@ async function buildBatchesForPlacements(
   batches: ModelBatchEntry[],
   progressBase: number,
   progressSpan: number,
-  onProgress?: (progress: ParseProgressInfo) => void
+  onProgress?: (progress: ParseProgressInfo) => void,
+  lang: Language = 'en'
 ) {
+  const t = lang === 'hu' ? hu : en;
   if (placements.length === 0) return;
 
   const MAX_VERTS_PER_BATCH = 1_200_000;
@@ -392,8 +402,8 @@ async function buildBatchesForPlacements(
 
     onProgress?.({
       percent: progressBase + Math.round((cursor / total) * progressSpan),
-      stage: 'GPU geometria-kötegek építése...',
-      detail: `${cursor.toLocaleString('hu-HU')} / ${total.toLocaleString('hu-HU')} példány`,
+      stage: t.loading.gpuBatches,
+      detail: `${cursor.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${total.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'példány' : 'instances'}`,
     });
     await yieldToMain();
   }
@@ -405,11 +415,14 @@ export async function parseIfcFile(
   modelIndex: number,
   sharedOffset: THREE.Vector3 | null,
   alignToSharedOrigin: boolean,
-  onProgress?: (progress: ParseProgressInfo) => void
+  onProgress?: (progress: ParseProgressInfo) => void,
+  lang: Language = 'en'
 ): Promise<ParseIfcResult> {
+  const t = lang === 'hu' ? hu : en;
+
   onProgress?.({
     percent: 6,
-    stage: 'WebAssembly BIM motor indítása...',
+    stage: t.loading.wasmInit,
     detail: fileName,
   });
   await yieldToMain();
@@ -420,7 +433,7 @@ export async function parseIfcFile(
 
   onProgress?.({
     percent: 14,
-    stage: 'IFC adatmodell beolvasása (WASM)...',
+    stage: t.loading.wasmOpen,
     detail: `${(buffer.byteLength / (1024 * 1024)).toFixed(1)} MB`,
   });
   await yieldToMain();
@@ -431,7 +444,7 @@ export async function parseIfcFile(
   });
 
   if (modelID < 0) {
-    throw new Error(`Nem sikerült megnyitni az IFC fájlt: ${fileName}`);
+    throw new Error(`${t.error.openIfcFailed} ${fileName}`);
   }
 
   let schema = 'IFC2X3';
@@ -443,12 +456,12 @@ export async function parseIfcFile(
 
   onProgress?.({
     percent: 24,
-    stage: 'Épületszintek és hierarchia olvasása...',
+    stage: t.loading.hierarchyRead,
   });
   await yieldToMain();
 
-  const { elementToStorey, storeys } = buildStoreyLookup(api, modelID);
-  const psetLookup = await buildPropertySetLookup(api, modelID, onProgress);
+  const { elementToStorey, storeys } = buildStoreyLookup(api, modelID, lang);
+  const psetLookup = await buildPropertySetLookup(api, modelID, onProgress, lang);
 
   const modelId = `model_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
@@ -463,7 +476,6 @@ export async function parseIfcFile(
     storeyCounts.set(st.name, { name: st.name, elevation: st.elevation, count: 0 });
   }
 
-  // Deduplicate GPU BufferGeometry by web-ifc geometryExpressID (+ mirrored variant when det < 0)
   const geomCachePos = new Map<number, THREE.BufferGeometry | null>();
   const geomCacheNeg = new Map<number, THREE.BufferGeometry | null>();
 
@@ -477,8 +489,8 @@ export async function parseIfcFile(
 
   onProgress?.({
     percent: 46,
-    stage: '3D geometriák kinyerése...',
-    detail: 'Háromszögelés és geometria-megosztás',
+    stage: t.loading.extractGeom,
+    detail: t.loading.geomSharing,
   });
   await yieldToMain();
 
@@ -556,7 +568,6 @@ export async function parseIfcFile(
         let b = placed.color.z;
         const a = placed.color.w;
 
-        // Lift near-black architectural/MEP colors slightly so details remain readable on dark CAD backgrounds
         if (placed.hasColor && r < 0.08 && g < 0.08 && b < 0.08) {
           r = 0.22;
           g = 0.24;
@@ -596,7 +607,6 @@ export async function parseIfcFile(
     true
   );
 
-  // Resolve IFC metadata & colors in async chunks so UI animations never freeze
   const opaquePlacements: PendingPlacement[] = [];
   const transparentPlacements: PendingPlacement[] = [];
   let lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -607,8 +617,8 @@ export async function parseIfcFile(
       if (now - lastYield > 16) {
         onProgress?.({
           percent: 56 + Math.round((i / Math.max(1, pendingElements.length)) * 20),
-          stage: 'Elemek és kategóriák feldolgozása...',
-          detail: `${i.toLocaleString('hu-HU')} / ${pendingElements.length.toLocaleString('hu-HU')} elem`,
+          stage: t.loading.procElements,
+          detail: `${i.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} / ${pendingElements.length.toLocaleString(lang === 'hu' ? 'hu-HU' : 'en-US')} ${lang === 'hu' ? 'elem' : 'elements'}`,
         });
         await yieldToMain();
         lastYield = typeof performance !== 'undefined' ? performance.now() : 0;
@@ -649,7 +659,7 @@ export async function parseIfcFile(
     typeSet.add(ifcType);
 
     const storeyInfo = elementToStorey.get(expressID);
-    const storeyName = storeyInfo?.name ?? 'Besorolatlan szint';
+    const storeyName = storeyInfo?.name ?? t.inspector.unassignedStorey;
     if (storeyInfo) {
       const sc = storeyCounts.get(storeyInfo.name);
       if (sc) sc.count += 1;
@@ -704,7 +714,6 @@ export async function parseIfcFile(
 
   api.CloseModel(modelID);
 
-  // Compute robust median anchor in Float64 (protects against EOV/UTM jitter and stray outlier markers)
   let ownOffset = new THREE.Vector3(0, 0, 0);
   if (rawCenterXs.length > 0 && !rawBox.isEmpty()) {
     if (rawCenterXs.length > 10) {
@@ -727,9 +736,6 @@ export async function parseIfcFile(
 
   let appliedOffset: THREE.Vector3;
   if (alignToSharedOrigin && sharedOffset) {
-    // Only share offset when the 2nd model's median anchor lands near the 1st model's centered origin.
-    // If one model uses survey coords (EOV/UTM) and the other uses local (0,0,0), auto-center the 2nd model
-    // instead of throwing it hundreds of kilometers away!
     const anchorAfterShared = ownOffset.clone().negate().add(sharedOffset);
     if (anchorAfterShared.length() <= 2500) {
       appliedOffset = sharedOffset.clone();
@@ -740,7 +746,6 @@ export async function parseIfcFile(
     appliedOffset = ownOffset;
   }
 
-  // Apply site offset in Float64 directly to placement matrices & off-scene clash meshes
   const applyOffsetToMatrix = (m: THREE.Matrix4) => {
     m.elements[12] += appliedOffset.x;
     m.elements[13] += appliedOffset.y;
@@ -772,7 +777,6 @@ export async function parseIfcFile(
     }
   }
 
-  // Exclude extreme stray spatial outlier markers from modelWorldBox so camera Fit & grid stay tight on the building
   const modelWorldBox = new THREE.Box3();
   if (cxList.length >= 20) {
     const sx = [...cxList].sort((a, b) => a - b);
@@ -818,7 +822,8 @@ export async function parseIfcFile(
     batches,
     78,
     12,
-    onProgress
+    onProgress,
+    lang
   );
   await buildBatchesForPlacements(
     transparentPlacements,
@@ -829,12 +834,13 @@ export async function parseIfcFile(
     batches,
     90,
     8,
-    onProgress
+    onProgress,
+    lang
   );
 
   onProgress?.({
     percent: 99,
-    stage: '3D nézet összeállítása...',
+    stage: t.loading.assembleView,
   });
 
   const model: LoadedIfcModel = {
@@ -854,7 +860,6 @@ export async function parseIfcFile(
     elements,
     types: Array.from(typeSet).sort(),
     storeys: Array.from(storeyCounts.values()).filter((s) => s.count > 0),
-    // Avoid pinning multi-100MB raw text buffers in JS RAM when loading multiple huge models
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
 

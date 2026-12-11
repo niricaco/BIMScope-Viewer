@@ -8,4 +8,5 @@
 - **Layer & storey control**: toggle and isolate IFC categories and building storeys.
 - **3D clash detection**: clash and clearance checks between models and layers with CSV export.
 - **Internationalization (i18n)**: English and Hungarian UI dictionaries with top bar language switcher (`bimscope_lang`), locale auto-detection, and dynamic `<html lang>` setting.
+- **Fix: language switch now updates all panels instantly; remaining UI texts translated.**
 - **Cross-platform distribution**: offline PWA + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) and Linux (`.AppImage` & `.deb`) packages.

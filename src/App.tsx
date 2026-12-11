@@ -217,7 +217,8 @@ export default function App() {
                 detail: p.detail,
                 percent: p.percent,
               });
-            }
+            },
+            lang
           );
 
           const storageId =
@@ -652,16 +653,16 @@ export default function App() {
   const handleExportClashesCsv = () => {
     const header = [
       'Index',
-      lang === 'hu' ? 'Típus' : 'Type',
-      lang === 'hu' ? 'Átfedés (mm)' : 'Penetration (mm)',
-      lang === 'hu' ? 'Státusz' : 'Status',
-      'Model A',
-      'Element A',
-      'Category A',
-      'Model B',
-      'Element B',
-      'Category B',
-      lang === 'hu' ? 'Szint' : 'Storey',
+      t.clashCsv.headerType,
+      t.clashCsv.headerPenetration,
+      t.clashCsv.headerStatus,
+      t.clashCsv.headerModelA,
+      t.clashCsv.headerElementA,
+      t.clashCsv.headerCategoryA,
+      t.clashCsv.headerModelB,
+      t.clashCsv.headerElementB,
+      t.clashCsv.headerCategoryB,
+      t.clashCsv.headerStorey,
     ];
     const rows = clashes.map((c) => [
       c.index,
@@ -817,7 +818,7 @@ export default function App() {
           <button
             onClick={toggleLang}
             className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors uppercase tracking-wider shrink-0"
-            title={lang === 'en' ? 'Váltás magyar nyelvre' : 'Switch to English'}
+            title={lang === 'en' ? t.nav.switchHu : t.nav.switchEn}
           >
             {lang === 'en' ? 'HU' : 'EN'}
           </button>

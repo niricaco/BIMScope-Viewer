@@ -280,10 +280,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
               <div>
                 <div className="text-xs font-medium text-slate-200">
-                  {lang === 'hu' ? 'Közös koordináta-rendszer' : 'Shared coordinate system'}
+                  {t.inspector.sharedCoordTitle}
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  {lang === 'hu' ? 'Több szakági IFC pontos egymásra illesztése' : 'Precise alignment of multi-discipline IFCs'}
+                  {t.inspector.sharedCoordDesc}
                 </div>
               </div>
               <input
@@ -301,9 +301,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   {t.inspector.noModels}
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  {lang === 'hu'
-                    ? 'Húzz be egy vagy több .ifc fájlt az ablakba, vagy töltsd be a 3 szakági minta projektet.'
-                    : 'Drag & drop one or more .ifc files here, or load the sample project.'}
+                  {t.inspector.dragDropPrompt}
                 </p>
               </div>
             ) : (

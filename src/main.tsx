@@ -2,6 +2,7 @@ import './index.css';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { LanguageProvider } from './i18n/useTranslation';
 
 if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker
@@ -36,20 +37,36 @@ class AppErrorBoundary extends React.Component<
 
   render() {
     if (this.state.error) {
+      let isHu = false;
+      try {
+        const saved = localStorage.getItem('bimscope_lang');
+        if (saved === 'hu') isHu = true;
+        else if (saved === 'en') isHu = false;
+        else if (typeof navigator !== 'undefined' && navigator.language?.toLowerCase().startsWith('hu')) {
+          isHu = true;
+        }
+      } catch {
+        // ignore
+      }
+
+      const title = isHu ? 'Alkalmazás indítási hiba' : 'Application Startup Error';
+      const message = this.state.error.message || (isHu ? 'Ismeretlen hiba történt a 3D nézet betöltése közben.' : 'An unknown error occurred while loading the 3D view.');
+      const btnText = isHu ? 'Oldal újratöltése' : 'Reload Page';
+
       return (
         <div className="min-h-screen w-full bg-[#0E1116] text-slate-100 flex items-center justify-center p-6">
           <div className="max-w-lg w-full rounded-xl border border-red-500/30 bg-[#141922] p-6 space-y-3 shadow-2xl">
             <h1 className="text-base font-semibold text-red-300">
-              Alkalmazás indítási hiba
+              {title}
             </h1>
             <p className="text-xs text-slate-300 leading-relaxed font-mono break-words">
-              {this.state.error.message || 'Ismeretlen hiba történt a 3D nézet betöltése közben.'}
+              {message}
             </p>
             <button
               onClick={() => window.location.reload()}
               className="px-3 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
             >
-              Oldal újratöltése
+              {btnText}
             </button>
           </div>
         </div>
@@ -61,6 +78,8 @@ class AppErrorBoundary extends React.Component<
 
 createRoot(document.getElementById('root')!).render(
   <AppErrorBoundary>
-    <App />
+    <LanguageProvider>
+      <App />
+    </LanguageProvider>
   </AppErrorBoundary>
 );
