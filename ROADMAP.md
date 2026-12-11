@@ -11,7 +11,7 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 ## 2. Usability
 - [x] **English user interface** with a language switcher (English default, Hungarian kept as second language).
 - [x] **Saved viewpoints:** store and restore camera positions and section-plane setups per workspace.
-- [ ] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
+- [x] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
 
 ## 3. File formats
 - [x] **Open mesh formats** next to IFC: glTF / GLB, OBJ, STL, FBX, 3MF, DAE (via Three.js loaders, local only).

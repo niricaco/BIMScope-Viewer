@@ -931,7 +931,7 @@ export default function App() {
       />
 
       {/* Top Bar (3-zone contract) */}
-      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center justify-between gap-8 shrink-0 z-30">
+      <header className="h-12 px-5 bg-[#11151D] border-b border-white/[0.08] flex items-center justify-between gap-4 lg:gap-8 shrink-0 z-30">
         {/* Zone 1: Brand Title */}
         <a
           href="#viewport"
@@ -945,7 +945,7 @@ export default function App() {
         </a>
 
         {/* Zone 2: Clean Single-Line Nav Links */}
-        <nav className="hidden md:flex items-center gap-6 text-xs font-medium text-slate-300">
+        <nav className="hidden md:flex items-center gap-3 lg:gap-6 text-xs font-medium text-slate-300">
           <button
             onClick={() => openInspectorTab('models')}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
@@ -1123,6 +1123,7 @@ export default function App() {
             isolateClashes={isolateClashes}
             cameraCommand={cameraCommand}
             cameraStateGetterRef={cameraStateGetterRef}
+            onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}
             measurements={measurements}
             onSelectElement={handleSelectElement}
             onAddMeasurement={handleAddMeasurement}

@@ -249,7 +249,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeNavMode('orbit')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'orbit'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:text-white'
@@ -260,7 +260,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={() => onChangeNavMode('walk')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'walk'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:text-white'
@@ -292,7 +292,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeTool('select')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'select'
                     ? 'bg-white/15 text-white'
                     : 'text-slate-400 hover:text-white'
@@ -303,7 +303,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={() => onChangeTool(activeTool === 'measure' ? 'select' : 'measure')}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'measure'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
                     : 'text-slate-300 hover:text-white'
@@ -318,7 +318,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 px-1.5 border-l border-r border-white/10 shrink-0">
               <button
                 onClick={onToggleEdges}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   showEdges
                     ? 'bg-sky-500/20 text-sky-300'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -329,7 +329,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={onToggleXray}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   xrayMode
                     ? 'bg-sky-500/20 text-sky-300'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -341,7 +341,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               <button
                 onClick={onToggleColorByCategory}
                 title={t.inspector.colorByCategoryTitle}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   colorByCategory
                     ? 'bg-sky-500/20 text-sky-300'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
@@ -352,7 +352,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={onToggleSection}
-                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   sectionEnabled
                     ? 'bg-sky-500/20 text-sky-300'
                     : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'

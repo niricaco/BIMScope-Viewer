@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
+import { ArrowDown, ArrowUp, Ruler } from 'lucide-react';
 import { CategoryColorMap, defaultCategoryHex } from '../utils/categoryColors';
 import {
   ActiveTool,
@@ -49,6 +50,8 @@ interface BimViewportProps {
   isolateClashes: boolean;
   cameraCommand: CameraCommand | null;
   /** Filled by the viewport so the app can read the current camera (saved viewpoints). */
+  /** Toggles the measure tool (used by the touch-screen measure button). */
+  onToggleMeasure?: () => void;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   onSelectElement: (element: IfcElementRecord | null) => void;
@@ -82,6 +85,96 @@ export function formatDistance(meters: number, unit: UnitSystem): string {
   return `${meters.toFixed(3)} m`;
 }
 
+
+/** On-screen walk joystick for touch devices. Drives the same key handlers as WASD / Q / E. */
+const TouchJoystick: React.FC = () => {
+  const baseRef = useRef<HTMLDivElement | null>(null);
+  const activeKeys = useRef<Set<string>>(new Set());
+  const [knob, setKnob] = useState({ x: 0, y: 0 });
+
+  const setKey = (code: string, down: boolean) => {
+    const set = activeKeys.current;
+    if (down && !set.has(code)) {
+      set.add(code);
+      window.dispatchEvent(new KeyboardEvent('keydown', { code }));
+    } else if (!down && set.has(code)) {
+      set.delete(code);
+      window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    }
+  };
+  const releaseAll = () => {
+    for (const c of Array.from(activeKeys.current)) setKey(c, false);
+    setKnob({ x: 0, y: 0 });
+  };
+  useEffect(() => releaseAll, []);
+
+  const update = (e: React.PointerEvent) => {
+    const el = baseRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    const radius = r.width / 2;
+    let dx = (e.clientX - (r.left + radius)) / radius;
+    let dy = (e.clientY - (r.top + radius)) / radius;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    setKnob({ x: dx, y: dy });
+    const th = 0.3;
+    setKey('KeyW', dy < -th);
+    setKey('KeyS', dy > th);
+    setKey('KeyA', dx < -th);
+    setKey('KeyD', dx > th);
+    setKey('ShiftLeft', Math.hypot(dx, dy) > 0.95);
+  };
+
+  const holdButton = (code: string) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      setKey(code, true);
+    },
+    onPointerUp: () => setKey(code, false),
+    onPointerCancel: () => setKey(code, false),
+  });
+  const btn =
+    'w-12 h-12 rounded-full bg-[#141922]/90 border border-white/20 text-slate-200 flex items-center justify-center touch-none select-none';
+
+  return (
+    <>
+      <div
+        ref={baseRef}
+        className="absolute left-4 bottom-24 z-20 w-32 h-32 rounded-full bg-[#141922]/70 border border-white/20 touch-none select-none"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          update(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons || e.pointerType === 'touch') update(e);
+        }}
+        onPointerUp={releaseAll}
+        onPointerCancel={releaseAll}
+      >
+        <div
+          className="absolute w-12 h-12 rounded-full bg-sky-500/70 border border-sky-300"
+          style={{
+            left: `calc(50% - 1.5rem + ${knob.x * 40}px)`,
+            top: `calc(50% - 1.5rem + ${knob.y * 40}px)`,
+          }}
+        />
+      </div>
+      <div className="absolute left-4 bottom-[15.5rem] z-20 flex gap-2">
+        <button className={btn} {...holdButton('KeyE')}>
+          <ArrowUp className="w-5 h-5" />
+        </button>
+        <button className={btn} {...holdButton('KeyQ')}>
+          <ArrowDown className="w-5 h-5" />
+        </button>
+      </div>
+    </>
+  );
+};
+
 export const BimViewport: React.FC<BimViewportProps> = ({
   models,
   hiddenTypes,
@@ -105,6 +198,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   isolateClashes,
   cameraCommand,
   cameraStateGetterRef,
+  onToggleMeasure,
   measurements,
   onSelectElement,
   onAddMeasurement,
@@ -115,6 +209,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [isCoarsePointer, setIsCoarsePointer] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia('(pointer: coarse)');
+    const update = () => setIsCoarsePointer(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
   const [snapKind, setSnapKind] = useState<'none' | 'surface' | 'vertex'>('none');
 
   const lastCameraSeqRef = useRef<number | null>(null);
@@ -1829,7 +1931,26 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      <div ref={containerRef} className="w-full h-full" />
+      <div ref={containerRef} className="w-full h-full touch-none select-none" />
+
+      {isCoarsePointer && (
+        <>
+          {onToggleMeasure && (
+            <button
+              onClick={onToggleMeasure}
+              aria-pressed={activeTool === 'measure'}
+              className={`absolute right-3 bottom-24 z-20 w-14 h-14 rounded-full border flex items-center justify-center shadow-lg backdrop-blur ${
+                activeTool === 'measure'
+                  ? 'bg-sky-500 border-sky-300 text-white'
+                  : 'bg-[#141922]/90 border-white/20 text-slate-200'
+              }`}
+            >
+              <Ruler className="w-6 h-6" />
+            </button>
+          )}
+          {navMode === 'walk' && <TouchJoystick />}
+        </>
+      )}
 
       {/* Projected 3D measurement labels */}
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
