@@ -34,9 +34,11 @@ test('edges can be switched off and on', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
   await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
   const edges = main(page).getByRole('button', { name: 'Edges', exact: true });
+  await expect(edges).toHaveAttribute('aria-pressed', 'true'); // on by default
   await edges.click();
+  await expect(edges).toHaveAttribute('aria-pressed', 'false');
   await edges.click();
-  await expect(edges).toBeVisible();
+  await expect(edges).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('measure tool records a measurement', async ({ page }) => {
@@ -59,11 +61,28 @@ test('measure tool records a measurement', async ({ page }) => {
   await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
 });
 
-test('section tool opens its panel', async ({ page }) => {
+test('section plane clips the model so it can no longer be picked', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
   await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
-  await main(page).getByRole('button', { name: 'Section', exact: true }).click();
-  await expect(page.getByText(/Section|Metszet/i).first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  const section = main(page).getByRole('button', { name: 'Section', exact: true });
+  await section.click();
+  await expect(section).toHaveAttribute('aria-pressed', 'true');
+  const slider = main(page).getByRole('slider').first();
+  if ((await main(page).getByRole('slider').count()) === 0) {
+    await main(page).getByRole('button', { name: /^\+ / }).first().click(); // enable an axis
+  }
+  await expect(slider).toBeVisible();
+  // push the plane to its extreme so the whole box is cut away
+  await slider.evaluate((el: HTMLInputElement) => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, el.min);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForTimeout(500);
+  const b = await canvasBox(page);
+  await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
+  await expect(page.getByTestId('properties-panel')).toHaveCount(0);
 });
 
 test('click selects an element and Esc deselects it', async ({ page }) => {

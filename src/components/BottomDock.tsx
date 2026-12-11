@@ -322,6 +322,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 px-1.5 border-l border-r border-white/10 shrink-0">
               <button
                 onClick={onToggleEdges}
+                aria-pressed={showEdges}
                 title={edgeProgress != null ? t.viewport.edgesBuilding : undefined}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   showEdges
@@ -363,6 +364,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={onToggleSection}
+                aria-pressed={sectionEnabled}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   sectionEnabled
                     ? 'bg-sky-500/20 text-sky-300'

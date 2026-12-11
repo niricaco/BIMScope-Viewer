@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.5.2] - 2026-12-11
+
+- **Stronger end-to-end tests.** The Edges test now checks the on/off state, and the section test enables a plane, pushes it to its extreme and checks that the clipped model can no longer be picked. The Edges and Section buttons expose `aria-pressed`.
+
 ## [1.5.1] - 2026-12-11
 
 - **Comment fix.** Corrected two code comments that named the old and new app names in the wrong order.
