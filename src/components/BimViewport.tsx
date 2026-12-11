@@ -1554,7 +1554,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             _tmpColor.setHex(0xfbbf24);
           } else if (model.useTintColor) {
             _tmpColor.setHex(tintHex);
-          } else if (colorByCategory && (colorOverrideAll || !inst.hasOwnColor)) {
+          } else if (colorByCategory && (colorOverrideAll || !inst.hasOwnColor || categoryColors[el.ifcType] !== undefined)) {
             _tmpColor.set(categoryColors[el.ifcType] ?? defaultCategoryHex(el.ifcType));
           } else {
             _tmpColor.setHex(inst.baseColorHex);
