@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.5.1] - 2026-12-11
+
+- **Comment fix.** Corrected two code comments that named the old and new app names in the wrong order.
+
 ## [1.5.0] - 2026-12-11
 
 - **Renamed: BIMScope Viewer → Kubiro.** New name in the UI (EN/HU), page title, PWA manifest, About/NOTICE, README, desktop installers (`Kubiro-*`) and the app id (`com.kubiro.viewer`). The old name "BIMScope" stays reserved in the NOTICE.

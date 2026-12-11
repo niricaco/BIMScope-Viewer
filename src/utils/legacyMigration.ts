@@ -1,4 +1,4 @@
-// The app was renamed from "Kubiro" to "Kubiro". Existing users keep their settings,
+// The app was renamed from "BIMScope" to "Kubiro". Existing users keep their settings,
 // saved models and viewpoints: old `bimscope_*` data is copied to the new `kubiro_*` names once.
 
 export const LEGACY_PREFIX = 'bimscope_';

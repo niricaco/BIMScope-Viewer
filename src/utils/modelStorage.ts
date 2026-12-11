@@ -39,7 +39,7 @@ let legacyDbMigration: Promise<void> | null = null;
 
 export function openWorkspaceDb(): Promise<IDBDatabase> {
   return openWorkspaceDbRaw().then(async (db) => {
-    // One-time copy of data saved under the old app name (Kubiro)
+    // One-time copy of data saved under the old app name (BIMScope)
     legacyDbMigration ??= migrateLegacyDb(db);
     await legacyDbMigration;
     return db;
