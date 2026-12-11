@@ -28,7 +28,7 @@
 
 **BIMScope Viewer** is a fast, modern BIM viewer that runs 100% locally (WebAssembly `web-ifc` + Three.js WebGL). Your `.ifc` files (IFC2X3 and IFC4) **never leave your computer** — no cloud upload, no sign-up, no license lock-in.
 
-> The user interface is currently in Hungarian; an English UI is planned (see [ROADMAP.md](./ROADMAP.md)).
+> The user interface supports both English (default) and Hungarian with an instant language switcher in the top bar (see [ROADMAP.md](./ROADMAP.md)).
 
 ## Download & run (all platforms)
 

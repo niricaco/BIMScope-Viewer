@@ -37,6 +37,7 @@ import {
   setWorkspaceMode,
   WorkspaceMode,
 } from './utils/modelStorage';
+import { useTranslation } from './i18n/useTranslation';
 
 interface LoadingProgressState {
   title: string;
@@ -56,14 +57,16 @@ function waitForPaint(): Promise<void> {
 }
 
 export default function App() {
+  const { lang, toggleLang, t } = useTranslation();
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const sharedOffsetRef = useRef<THREE.Vector3 | null>(null);
   const workspaceModeRef = useRef<WorkspaceMode>(getWorkspaceMode());
 
   const [models, setModels] = useState<LoadedIfcModel[]>([]);
   const [loadingState, setLoadingState] = useState<LoadingProgressState | null>({
-    title: 'BIMScope Viewer indítása',
-    stage: 'BIM motor inicializálása...',
+    title: t.loading.starting,
+    stage: t.loading.initEngine,
     percent: 12,
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -183,7 +186,7 @@ export default function App() {
           if (!buf && entry.file) {
             setLoadingState({
               title,
-              stage: 'Fájl beolvasása lemezről...',
+              stage: t.loading.readingFile,
               detail: `${(entry.file.size / (1024 * 1024)).toFixed(1)} MB`,
               percent: 4,
             });
@@ -193,7 +196,7 @@ export default function App() {
           } else {
             setLoadingState({
               title,
-              stage: 'IFC feldolgozás előkészítése...',
+              stage: t.loading.preparing,
               percent: 5,
             });
             await waitForPaint();
@@ -228,8 +231,8 @@ export default function App() {
           if (persistAction !== 'none' && storageId) {
             setLoadingState({
               title,
-              stage: 'Modell mentése helyi gyorsítótárba...',
-              detail: 'Frissítés (Ctrl+R) elleni védelem',
+              stage: t.loading.savingCache,
+              detail: t.loading.cacheProtection,
               percent: 98,
             });
             await waitForPaint();
@@ -255,7 +258,7 @@ export default function App() {
           setErrorMsg(
             err instanceof Error
               ? err.message
-              : `Hiba a fájl feldolgozásakor: ${entry.fileName}`
+              : `${t.error.parseFailed} ${entry.fileName}`
           );
         }
       }
@@ -297,7 +300,6 @@ export default function App() {
         }
 
         const next = resetExisting ? newlyLoaded : [...prev, ...newlyLoaded];
-        // Smart default clash targets when 2+ models are present
         if (next.length >= 3) {
           setClashTargetA({ kind: 'model', modelId: next[1].id });
           setClashTargetB({ kind: 'model', modelId: next[2].id });
@@ -306,7 +308,6 @@ export default function App() {
           setClashTargetB({ kind: 'model', modelId: next[1].id });
         }
 
-        // Auto-optimize display & navigation defaults for massive industrial/site IFC models
         let totalElems = 0;
         let totalTris = 0;
         const combinedBox = new THREE.Box3();
@@ -358,7 +359,7 @@ export default function App() {
         issueCameraCommand({ type: 'iso' });
       }, 60);
     },
-    [alignToSharedOrigin, issueCameraCommand, models.length]
+    [alignToSharedOrigin, issueCameraCommand, models.length, t]
   );
 
   const handleLoadDemoModels = useCallback(async () => {
@@ -369,7 +370,6 @@ export default function App() {
     await loadFilesBuffers(samples, true, 'none');
   }, [loadFilesBuffers]);
 
-  // Restore last opened IFC project on reload (Ctrl+R), or load demo project on first launch
   useEffect(() => {
     let active = true;
     (async () => {
@@ -379,8 +379,8 @@ export default function App() {
 
         if (mode === 'custom') {
           setLoadingState({
-            title: 'Munkamenet visszaállítása',
-            stage: 'Korábbi IFC fájlok betöltése a gyorsítótárból...',
+            title: t.loading.restoring,
+            stage: t.loading.loadingCache,
             percent: 10,
           });
           await waitForPaint();
@@ -428,7 +428,7 @@ export default function App() {
         f.name.toLowerCase().endsWith('.ifc')
       );
       if (ifcFiles.length === 0) {
-        setErrorMsg('Kérlek válassz egy vagy több .ifc kiterjesztésű BIM fájlt.');
+        setErrorMsg(t.error.selectIfc);
         return;
       }
 
@@ -441,10 +441,9 @@ export default function App() {
       setActiveTab('models');
       setInspectorOpen(true);
     },
-    [loadFilesBuffers]
+    [loadFilesBuffers, t]
   );
 
-  // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -465,7 +464,6 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [issueCameraCommand]);
 
-  // Model controls
   const toggleModelVisibility = (modelId: string) => {
     setModels((prev) =>
       prev.map((m) => (m.id === modelId ? { ...m, visible: !m.visible } : m))
@@ -550,9 +548,7 @@ export default function App() {
       bufferToSave = saved.find((s) => s.id === model.storageId)?.buffer;
     }
     if (!bufferToSave) {
-      setErrorMsg(
-        'Ez a nagyméretű modell memóriakímélő módban töltődött be és nem található a gyorsítótárban.'
-      );
+      setErrorMsg(t.error.largeModel);
       return;
     }
     const copy = new Uint8Array(bufferToSave);
@@ -571,7 +567,6 @@ export default function App() {
     }
   };
 
-  // Layer & Storey controls
   const toggleTypeVisibility = (ifcType: string) => {
     setHiddenTypes((prev) => {
       const next = new Set(prev);
@@ -619,7 +614,6 @@ export default function App() {
     });
   };
 
-  // Clash Detection handlers
   const handleRunClashDetection = () => {
     const results = runClashDetection({
       models,
@@ -657,21 +651,21 @@ export default function App() {
 
   const handleExportClashesCsv = () => {
     const header = [
-      'Sorszám',
-      'Típus',
-      'Átfedés (mm)',
-      'Státusz',
-      'Modell A',
-      'Elem A',
-      'IFC Kategória A',
-      'Modell B',
-      'Elem B',
-      'IFC Kategória B',
-      'Szint',
+      'Index',
+      lang === 'hu' ? 'Típus' : 'Type',
+      lang === 'hu' ? 'Átfedés (mm)' : 'Penetration (mm)',
+      lang === 'hu' ? 'Státusz' : 'Status',
+      'Model A',
+      'Element A',
+      'Category A',
+      'Model B',
+      'Element B',
+      'Category B',
+      lang === 'hu' ? 'Szint' : 'Storey',
     ];
     const rows = clashes.map((c) => [
       c.index,
-      c.severity === 'hard' ? 'Kemény ütközés' : 'Védőtáv sértés',
+      c.severity === 'hard' ? t.clashSeverity.hard : t.clashSeverity.clearance,
       c.penetrationMm,
       c.status,
       c.modelAName,
@@ -689,12 +683,11 @@ export default function App() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `utkozesvizsgalat_${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `clash_report_${new Date().toISOString().slice(0, 10)}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
-  // Measurement handlers
   const handleAddMeasurement = useCallback(
     (m: Omit<MeasurementRecord, 'id' | 'label'>) => {
       const id = `m_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -774,7 +767,7 @@ export default function App() {
           }}
           className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
         >
-          BIMScope Viewer
+          {t.appName}
         </a>
 
         {/* Zone 2: Clean Single-Line Nav Links */}
@@ -785,7 +778,7 @@ export default function App() {
               inspectorOpen && activeTab === 'models' ? 'text-sky-400' : ''
             }`}
           >
-            Fájlok ({models.length})
+            {t.nav.files} ({models.length})
           </button>
           <button
             onClick={() => openInspectorTab('layers')}
@@ -793,7 +786,7 @@ export default function App() {
               inspectorOpen && activeTab === 'layers' ? 'text-sky-400' : ''
             }`}
           >
-            Rétegek
+            {t.nav.layers}
           </button>
           <button
             onClick={() => openInspectorTab('clash')}
@@ -801,7 +794,7 @@ export default function App() {
               inspectorOpen && activeTab === 'clash' ? 'text-sky-400' : ''
             }`}
           >
-            Ütközésvizsgálat
+            {t.nav.clash}
           </button>
           <button
             onClick={() => openInspectorTab('measure')}
@@ -809,25 +802,32 @@ export default function App() {
               inspectorOpen && activeTab === 'measure' ? 'text-sky-400' : ''
             }`}
           >
-            Mérések
+            {t.nav.measure}
           </button>
           <button
             onClick={() => setHelpOpen(true)}
             className="hover:text-white transition-colors whitespace-nowrap shrink-0"
           >
-            Irányítás
+            {t.nav.help}
           </button>
         </nav>
 
-        {/* Zone 3: Primary Action & PWA Install */}
+        {/* Zone 3: Language Toggle, Primary Action & PWA Install */}
         <div className="flex items-center gap-2 shrink-0">
+          <button
+            onClick={toggleLang}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors uppercase tracking-wider shrink-0"
+            title={lang === 'en' ? 'Váltás magyar nyelvre' : 'Switch to English'}
+          >
+            {lang === 'en' ? 'HU' : 'EN'}
+          </button>
           <PWAInstallButton />
           <button
             onClick={() => fileInputRef.current?.click()}
             className="px-3.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
           >
             <FilePlus2 className="w-3.5 h-3.5" />
-            <span>IFC megnyitása</span>
+            <span>{t.nav.openIfc}</span>
           </button>
         </div>
       </header>
@@ -936,41 +936,39 @@ export default function App() {
               className="absolute top-4 left-4 z-20 px-3 py-2 rounded-lg bg-[#141922]/95 border border-white/10 text-xs font-medium text-slate-200 hover:text-white flex items-center gap-2 shadow-lg"
             >
               <PanelLeftOpen className="w-4 h-4 text-sky-400" />
-              <span>Kezelőpanel</span>
+              <span>{t.inspector.modelsTab}</span>
             </button>
           )}
 
           {/* Subtle WASD Walk hint when in Walk mode */}
           {navMode === 'walk' && (
             <div className="pointer-events-none absolute top-4 right-4 z-10 px-3 py-1.5 rounded-lg bg-[#141922]/95 border border-white/10 text-xs text-slate-300">
-              {pointerLocked
-                ? 'FPS nézet aktív · Esc a kilépéshez · WASD mozgás · E/Q fel-le'
-                : 'WASD mozgás · E/Q fel-le · Shift gyorsítás · Húzd az egeret vagy nyomj L-t FPS zároláshoz'}
+              {pointerLocked ? t.viewport.walkHintLocked : t.viewport.walkHint}
             </div>
           )}
 
-          {/* Empty workspace prompt (never forces demo back after user cleared models) */}
+          {/* Empty workspace prompt */}
           {models.length === 0 && !loadingState && (
             <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none p-6">
               <div className="pointer-events-auto rounded-xl bg-[#141922]/92 border border-white/10 p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
                 <p className="text-sm font-semibold text-white">
-                  Nincs betöltött IFC modell
+                  {t.viewport.emptyTitle}
                 </p>
                 <p className="text-xs text-slate-400">
-                  Húzz ide egy vagy több .ifc fájlt, vagy nyisd meg a számítógépedről.
+                  {t.viewport.emptyDesc}
                 </p>
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
                     onClick={() => fileInputRef.current?.click()}
                     className="px-3.5 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-semibold transition-colors"
                   >
-                    IFC fájl megnyitása
+                    {t.nav.openIfc}
                   </button>
                   <button
                     onClick={handleLoadDemoModels}
                     className="px-3.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-slate-200 text-xs font-medium transition-colors"
                   >
-                    Minta projekt
+                    {t.viewport.demoProject}
                   </button>
                 </div>
               </div>
@@ -1106,10 +1104,10 @@ export default function App() {
           <div className="text-center space-y-2">
             <FilePlus2 className="w-10 h-10 text-sky-400 mx-auto" />
             <div className="text-lg font-semibold text-white">
-              Engedd el az IFC fájlokat a megnyitáshoz
+              {t.viewport.dragDropTitle}
             </div>
             <div className="text-xs text-slate-400">
-              Egyszerre több .ifc modell is betölthető közös koordináta-rendszerbe
+              {t.viewport.dragDropDesc}
             </div>
           </div>
         </div>
@@ -1151,9 +1149,9 @@ export default function App() {
 
             <div className="flex items-center justify-between text-[11px] text-slate-400">
               <span className="truncate">
-                {loadingState.detail || 'Helyi WebAssembly feldolgozás...'}
+                {loadingState.detail || t.loading.wasmProcessing}
               </span>
-              <span className="shrink-0 text-slate-500">BIMScope Viewer</span>
+              <span className="shrink-0 text-slate-500">{t.appName}</span>
             </div>
           </div>
         </div>
@@ -1163,7 +1161,7 @@ export default function App() {
       {!isOnline && (
         <div className="fixed bottom-4 left-4 z-40 px-3 py-1.5 rounded-lg bg-amber-950 border border-amber-500/40 text-xs text-amber-200 flex items-center gap-2 shadow-xl">
           <WifiOff className="w-3.5 h-3.5 text-amber-400" />
-          <span>Offline mód — helyi gyorsítótárból fut</span>
+          <span>{t.offline}</span>
         </div>
       )}
 
@@ -1193,7 +1191,7 @@ export default function App() {
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-base font-semibold text-white">
                 <Keyboard className="w-4 h-4 text-sky-400" />
-                <span>Irányítás és billentyűparancsok (Win / Mac / Linux)</span>
+                <span>{t.help.title}</span>
               </div>
               <button
                 onClick={() => setHelpOpen(false)}
@@ -1205,41 +1203,41 @@ export default function App() {
 
             <div className="divide-y divide-white/[0.06] text-xs">
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Közlekedés (Orbit és Séta módban is)</span>
-                <span className="font-mono text-sky-300">W A S D / Nyilak</span>
+                <span className="text-slate-300">{t.help.move}</span>
+                <span className="font-mono text-sky-300">W A S D / Arrows</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Emelkedés / Süllyedés</span>
-                <span className="font-mono text-sky-300">E vagy Space / Q vagy C</span>
+                <span className="text-slate-300">{t.help.elevate}</span>
+                <span className="font-mono text-sky-300">E / Q</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Gyorsítás</span>
-                <span className="font-mono text-sky-300">Shift nyomva tartása</span>
+                <span className="text-slate-300">{t.help.boost}</span>
+                <span className="font-mono text-sky-300">Shift</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Körülnézés WASD Séta módban</span>
-                <span className="font-mono text-sky-300">Egér húzás / L gomb FPS</span>
+                <span className="text-slate-300">{t.help.lookAround}</span>
+                <span className="font-mono text-sky-300">Mouse Drag / L</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Mérés eszköz (sarokpont illesztéssel)</span>
-                <span className="font-mono text-sky-300">M (Esc a megszakításhoz)</span>
+                <span className="text-slate-300">{t.help.measureKey}</span>
+                <span className="font-mono text-sky-300">M (Esc)</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Váltás Orbit / WASD Séta között</span>
+                <span className="text-slate-300">{t.help.toggleWalk}</span>
                 <span className="font-mono text-sky-300">V</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Teljes modell a nézetbe (Zoom Extents)</span>
-                <span className="font-mono text-sky-300">Dupla görgőkatt / Dupla 2-ujjas kopp / F</span>
+                <span className="text-slate-300">{t.help.zoomExtents}</span>
+                <span className="font-mono text-sky-300">F</span>
               </div>
               <div className="py-2.5 flex justify-between gap-4">
-                <span className="text-slate-300">Alsó eszköztár elrejtése</span>
+                <span className="text-slate-300">{t.help.toggleToolbar}</span>
                 <span className="font-mono text-sky-300">H</span>
               </div>
             </div>
 
             <p className="text-[11px] text-slate-400 leading-relaxed">
-              Minden IFC fájl helyben, a böngésző WebAssembly motorjával kerül feldolgozásra — az adatok nem hagyják el a gépedet.
+              {t.help.localNote}
             </p>
           </div>
         </div>

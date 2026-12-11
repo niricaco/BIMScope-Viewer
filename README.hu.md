@@ -28,6 +28,8 @@
 
 A **BIMScope Viewer** egy gyors, modern, 100%-ban helyben (WebAssembly `web-ifc` + Three.js WebGL motorral) futó BIM nézegető. A megnyitott `.ifc` (IFC2X3 és IFC4) fájlok **soha nem hagyják el a gépedet** — nincs felhős feltöltés, nincs regisztráció, nincs licenckötöttség.
 
+> A felhasználói felület angol (alapértelmezett) és magyar nyelvet is támogat, a felső sávban található nyelvváltóval.
+
 ## Letöltés és indítás (Minden platformra)
 
 A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMScope-Viewer/releases/latest)** oldalon tölthetők le minden operációs rendszerhez:

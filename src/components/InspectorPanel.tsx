@@ -28,6 +28,7 @@ import {
 import { ClashTargetFilter } from '../engine/clashDetection';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { formatDistance } from './BimViewport';
+import { useTranslation } from '../i18n/useTranslation';
 
 interface InspectorPanelProps {
   open: boolean;
@@ -107,6 +108,7 @@ function decodeFilterValue(val: string): ClashTargetFilter {
 }
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
+  const { lang, t } = useTranslation();
   const {
     open,
     activeTab,
@@ -172,12 +174,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     return Array.from(counts.entries())
       .map(([ifcType, count]) => ({
         ifcType,
-        label: getIfcCategoryLabel(ifcType),
+        label: getIfcCategoryLabel(ifcType, lang),
         count,
         visible: !hiddenTypes.has(ifcType),
       }))
       .sort((a, b) => b.count - a.count);
-  }, [models, hiddenTypes]);
+  }, [models, hiddenTypes, lang]);
 
   const aggregatedStoreys = useMemo(() => {
     const map = new Map<string, { name: string; elevation: number; count: number }>();
@@ -212,11 +214,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   if (!open) return null;
 
   const tabs: { id: InspectorTab; label: string; count?: number }[] = [
-    { id: 'models', label: 'Fájlok', count: models.length },
-    { id: 'layers', label: 'Rétegek', count: aggregatedTypes.length },
-    { id: 'clash', label: 'Ütközés', count: clashes.length },
-    { id: 'measure', label: 'Mérés', count: measurements.length },
-    { id: 'properties', label: 'Elem' },
+    { id: 'models', label: t.inspector.modelsTab, count: models.length },
+    { id: 'layers', label: t.inspector.layersTab, count: aggregatedTypes.length },
+    { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
+    { id: 'measure', label: t.inspector.measureTab, count: measurements.length },
+    { id: 'properties', label: t.inspector.elementTab },
   ];
 
   return (
@@ -224,22 +226,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
       {/* Tab Bar */}
       <div className="flex items-center justify-between px-3 pt-2.5 pb-2 border-b border-white/[0.08] gap-1">
         <div className="flex items-center gap-0.5 flex-1 overflow-x-auto">
-          {tabs.map((t) => {
-            const active = activeTab === t.id;
+          {tabs.map((tItem) => {
+            const active = activeTab === tItem.id;
             return (
               <button
-                key={t.id}
-                onClick={() => onTabChange(t.id)}
+                key={tItem.id}
+                onClick={() => onTabChange(tItem.id)}
                 className={`px-2 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 flex items-center gap-1 ${
                   active
                     ? 'bg-sky-500/15 text-sky-300'
                     : 'text-slate-400 hover:text-slate-200 hover:bg-white/[0.04]'
                 }`}
               >
-                <span>{t.label}</span>
-                {t.count !== undefined && t.count > 0 && (
+                <span>{tItem.label}</span>
+                {tItem.count !== undefined && tItem.count > 0 && (
                   <span className="font-mono tabular-nums text-[10px] text-slate-400">
-                    {t.count}
+                    {tItem.count}
                   </span>
                 )}
               </button>
@@ -248,7 +250,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         </div>
         <button
           onClick={onClose}
-          title="Oldalsáv elrejtése"
           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.06] transition-colors shrink-0"
         >
           <X className="w-4 h-4" />
@@ -266,23 +267,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 className="flex-1 px-3 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
               >
                 <FilePlus2 className="w-3.5 h-3.5" />
-                <span>IFC fájlok megnyitása</span>
+                <span>{t.inspector.openMore}</span>
               </button>
               <button
                 onClick={onLoadDemoModels}
                 className="px-3 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-200 font-medium text-xs transition-colors whitespace-nowrap"
               >
-                Minta projekt
+                {t.inspector.loadSample}
               </button>
             </div>
 
             <label className="flex items-center justify-between gap-2 py-2 border-b border-white/[0.06] cursor-pointer">
               <div>
                 <div className="text-xs font-medium text-slate-200">
-                  Közös koordináta-rendszer
+                  {lang === 'hu' ? 'Közös koordináta-rendszer' : 'Shared coordinate system'}
                 </div>
                 <div className="text-[11px] text-slate-400">
-                  Több szakági IFC pontos egymásra illesztése
+                  {lang === 'hu' ? 'Több szakági IFC pontos egymásra illesztése' : 'Precise alignment of multi-discipline IFCs'}
                 </div>
               </div>
               <input
@@ -297,10 +298,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
                 <Box className="w-8 h-8 text-slate-500 mx-auto" />
                 <div className="text-sm font-medium text-slate-300">
-                  Nincs betöltött IFC modell
+                  {t.inspector.noModels}
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Húzz be egy vagy több .ifc fájlt az ablakba, vagy töltsd be a 3 szakági minta projektet.
+                  {lang === 'hu'
+                    ? 'Húzz be egy vagy több .ifc fájlt az ablakba, vagy töltsd be a 3 szakági minta projektet.'
+                    : 'Drag & drop one or more .ifc files here, or load the sample project.'}
                 </p>
               </div>
             ) : (
@@ -313,13 +316,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           {m.fileName}
                         </div>
                         <div className="text-[11px] text-slate-400 font-mono tabular-nums mt-0.5">
-                          {m.schema} · {m.elementCount} elem · {(m.fileSize / 1024).toFixed(0)} KB
+                          {m.schema} · {m.elementCount} {lang === 'hu' ? 'elem' : 'elems'} · {(m.fileSize / 1024).toFixed(0)} KB
                         </div>
                       </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           onClick={() => onToggleModelVisibility(m.id)}
-                          title={m.visible ? 'Modell elrejtése' : 'Modell megjelenítése'}
                           className={`p-1.5 rounded-md transition-colors ${
                             m.visible
                               ? 'text-sky-400 bg-sky-500/10 hover:bg-sky-500/20'
@@ -330,14 +332,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </button>
                         <button
                           onClick={() => onSoloModel(m.id)}
-                          title="Csak ez a modell (Izolálás)"
                           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                         >
                           <Focus className="w-3.5 h-3.5" />
                         </button>
                         <button
                           onClick={() => onFocusModel(m)}
-                          title="Ráközelítés"
                           className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                         >
                           <Crosshair className="w-3.5 h-3.5" />
@@ -345,7 +345,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         {m.rawBuffer && (
                           <button
                             onClick={() => onDownloadModel(m)}
-                            title="IFC fájl letöltése"
                             className="p-1.5 rounded-md text-slate-400 hover:text-slate-100 hover:bg-white/[0.05] transition-colors"
                           >
                             <Download className="w-3.5 h-3.5" />
@@ -353,7 +352,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         )}
                         <button
                           onClick={() => onRemoveModel(m.id)}
-                          title="Modell bezárása"
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -372,7 +370,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         }`}
                       >
                         <Palette className="w-3 h-3" />
-                        <span>Szakági szín</span>
+                        <span>{t.inspector.tint}</span>
                       </button>
                       {m.useTintColor && (
                         <input
@@ -393,7 +391,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             onModelOpacityChange(m.id, parseFloat(e.target.value))
                           }
                           className="w-full accent-sky-500 cursor-pointer"
-                          title="Átlátszóság"
                         />
                         <span className="text-[11px] font-mono tabular-nums text-slate-400 w-9 text-right shrink-0">
                           {Math.round(m.opacity * 100)}%
@@ -414,28 +411,28 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="flex items-center justify-between mb-2">
                 <h3 className="text-xs font-semibold text-slate-200 flex items-center gap-1.5">
                   <Layers className="w-3.5 h-3.5 text-sky-400" />
-                  <span>IFC kategóriák (Rétegek)</span>
+                  <span>{t.inspector.layersTitle}</span>
                 </h3>
                 <div className="flex items-center gap-2 text-[11px]">
                   <button
                     onClick={onShowAllTypes}
                     className="text-sky-400 hover:text-sky-300 font-medium"
                   >
-                    Mind be
+                    {t.inspector.showAll}
                   </button>
                   <span className="text-slate-600">·</span>
                   <button
                     onClick={onHideAllTypes}
                     className="text-slate-400 hover:text-slate-200 font-medium"
                   >
-                    Mind ki
+                    {t.inspector.hideAll}
                   </button>
                 </div>
               </div>
 
               {aggregatedTypes.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4">
-                  Nincs megjeleníthető IFC réteg.
+                  {lang === 'hu' ? 'Nincs megjeleníthető IFC réteg.' : 'No layers available.'}
                 </p>
               ) : (
                 <div className="divide-y divide-white/[0.05]">
@@ -477,7 +474,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                         <button
                           onClick={() => onIsolateType(layer.ifcType)}
-                          title="Csak ez a réteg"
                           className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-white/[0.06] transition-colors"
                         >
                           <Focus className="w-3 h-3" />
@@ -493,13 +489,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="pt-3 border-t border-white/[0.08]">
                 <div className="flex items-center justify-between mb-2">
                   <h3 className="text-xs font-semibold text-slate-200">
-                    Épületszintek
+                    {t.inspector.storeys}
                   </h3>
                   <button
                     onClick={onShowAllStoreys}
                     className="text-[11px] text-sky-400 hover:text-sky-300 font-medium"
                   >
-                    Összes szint
+                    {t.inspector.showAll}
                   </button>
                 </div>
                 <div className="divide-y divide-white/[0.05]">
@@ -551,22 +547,22 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             <div className="space-y-3 pb-3 border-b border-white/[0.08]">
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                  Vizsgált halmaz A
+                  {t.inspector.targetA}
                 </label>
                 <select
                   value={encodeFilterValue(clashTargetA)}
                   onChange={(e) => onChangeClashTargetA(decodeFilterValue(e.target.value))}
                   className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
-                  <option value="all">Minden látható elem</option>
+                  <option value="all">{t.inspector.allModelsLayers}</option>
                   {models.map((m) => (
                     <option key={m.id} value={`model:${m.id}`}>
-                      Modell: {m.fileName}
+                      Model: {m.fileName}
                     </option>
                   ))}
-                  {aggregatedTypes.map((t) => (
-                    <option key={t.ifcType} value={`layer:${t.ifcType}`}>
-                      Réteg: {t.label}
+                  {aggregatedTypes.map((tItem) => (
+                    <option key={tItem.ifcType} value={`layer:${tItem.ifcType}`}>
+                      Layer: {tItem.label}
                     </option>
                   ))}
                 </select>
@@ -574,43 +570,43 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
 
               <div>
                 <label className="block text-[11px] font-medium text-slate-400 mb-1">
-                  Vizsgált halmaz B
+                  {t.inspector.targetB}
                 </label>
                 <select
                   value={encodeFilterValue(clashTargetB)}
                   onChange={(e) => onChangeClashTargetB(decodeFilterValue(e.target.value))}
                   className="w-full bg-[#0E1116] border border-white/10 rounded-lg px-2.5 py-2 text-xs text-slate-100 focus:outline-none focus:border-sky-500"
                 >
-                  <option value="all">Minden látható elem</option>
+                  <option value="all">{t.inspector.allModelsLayers}</option>
                   {models.map((m) => (
                     <option key={m.id} value={`model:${m.id}`}>
-                      Modell: {m.fileName}
+                      Model: {m.fileName}
                     </option>
                   ))}
-                  {aggregatedTypes.map((t) => (
-                    <option key={t.ifcType} value={`layer:${t.ifcType}`}>
-                      Réteg: {t.label}
+                  {aggregatedTypes.map((tItem) => (
+                    <option key={tItem.ifcType} value={`layer:${tItem.ifcType}`}>
+                      Layer: {tItem.label}
                     </option>
                   ))}
                 </select>
               </div>
 
               <div className="flex items-center justify-between gap-2">
-                <label className="text-xs text-slate-300">Tűrés / Védőtávolság</label>
+                <label className="text-xs text-slate-300">{t.inspector.tolerance}</label>
                 <select
                   value={clashToleranceMm}
                   onChange={(e) => onChangeClashToleranceMm(Number(e.target.value))}
                   className="bg-[#0E1116] border border-white/10 rounded-md px-2 py-1 text-xs font-mono tabular-nums text-slate-100"
                 >
-                  <option value={0}>0 mm (Kemény ütközés)</option>
-                  <option value={15}>15 mm (Védőtáv)</option>
-                  <option value={30}>30 mm (Szerelési rés)</option>
-                  <option value={50}>50 mm (Szigetelési rés)</option>
+                  <option value={0}>0 mm</option>
+                  <option value={15}>15 mm</option>
+                  <option value={30}>30 mm</option>
+                  <option value={50}>50 mm</option>
                 </select>
               </div>
 
               <label className="flex items-center justify-between gap-2 cursor-pointer text-xs text-slate-300">
-                <span>Csak a bekapcsolt fájlok/rétegek</span>
+                <span>{t.inspector.visibleOnly}</span>
                 <input
                   type="checkbox"
                   checked={clashVisibleOnly}
@@ -626,15 +622,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   className="flex-1 px-3 py-2 rounded-lg bg-red-500 hover:bg-red-400 disabled:opacity-40 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap"
                 >
                   <AlertTriangle className="w-3.5 h-3.5" />
-                  <span>Ütközésvizsgálat futtatása</span>
+                  <span>{t.inspector.runClash}</span>
                 </button>
                 {clashes.length > 0 && (
                   <button
                     onClick={onClearClashes}
-                    title="Ütközések törlése"
                     className="px-2.5 py-2 rounded-lg bg-white/[0.06] hover:bg-white/[0.1] text-slate-300 text-xs"
                   >
-                    Törlés
+                    {t.inspector.clearClashes}
                   </button>
                 )}
               </div>
@@ -649,14 +644,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     onChange={onToggleIsolateClashes}
                     className="accent-sky-500 w-3.5 h-3.5"
                   />
-                  <span>Csak ütközések kiemelése</span>
+                  <span>{t.inspector.isolateClashes}</span>
                 </label>
                 <button
                   onClick={onExportClashesCsv}
                   className="text-xs text-sky-400 hover:text-sky-300 flex items-center gap-1 font-medium whitespace-nowrap"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>CSV export</span>
+                  <span>{t.inspector.exportCsv}</span>
                 </button>
               </div>
             )}
@@ -665,8 +660,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="p-4 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-start gap-2.5">
                 <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
                 <div className="text-xs text-emerald-200 leading-relaxed">
-                  Nem található geometria ütközés a kiválasztott fájlok és rétegek között.
+                  {t.inspector.noClashesFound}
                 </div>
+              </div>
+            ) : clashes.length === 0 ? (
+              <div className="text-xs text-slate-400 py-6 text-center">
+                {t.inspector.noClashesRun}
               </div>
             ) : (
               <div className="divide-y divide-white/[0.06]">
@@ -684,8 +683,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         <span className="text-xs font-semibold text-slate-100 font-mono tabular-nums">
                           #{c.index} ·{' '}
                           {c.severity === 'hard'
-                            ? `Átfedés ${c.penetrationMm} mm`
-                            : `Védőtáv ${Math.abs(c.penetrationMm)} mm`}
+                            ? `${t.clashSeverity.hard} ${c.penetrationMm} mm`
+                            : `${t.clashSeverity.clearance} ${Math.abs(c.penetrationMm)} mm`}
                         </span>
                         <select
                           value={c.status}
@@ -695,9 +694,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           }
                           className="bg-[#0E1116] border border-white/10 rounded px-1.5 py-0.5 text-[11px] text-slate-300"
                         >
-                          <option value="open">Nyitott</option>
-                          <option value="fix">Javítandó</option>
-                          <option value="approved">Jóváhagyva</option>
+                          <option value="open">Open</option>
+                          <option value="fix">Fix</option>
+                          <option value="approved">Approved</option>
                         </select>
                       </div>
                       <div className="text-xs text-red-300 truncate">
@@ -721,7 +720,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         {activeTab === 'measure' && (
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
-              <span className="text-xs text-slate-300">Mértékegység</span>
+              <span className="text-xs text-slate-300">{t.inspector.unitSystem}</span>
               <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/10">
                 {(['m', 'cm', 'mm'] as UnitSystem[]).map((u) => (
                   <button
@@ -743,10 +742,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="py-8 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
                 <Ruler className="w-7 h-7 text-slate-500 mx-auto" />
                 <div className="text-xs font-medium text-slate-300">
-                  Még nincs rögzített mérés
+                  {lang === 'hu' ? 'Még nincs rögzített mérés' : 'No measurements recorded'}
                 </div>
                 <p className="text-xs text-slate-400 leading-relaxed">
-                  Válaszd a lenti eszköztáron a Mérés (M) eszközt, majd kattints két pontra a 3D modellen.
+                  {t.inspector.noMeasurements}
                 </p>
               </div>
             ) : (
@@ -756,7 +755,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     onClick={onClearMeasurements}
                     className="text-xs text-red-400 hover:text-red-300 font-medium"
                   >
-                    Összes mérés törlése
+                    {t.inspector.clearMeasurements}
                   </button>
                 </div>
                 <div className="divide-y divide-white/[0.06]">
@@ -781,7 +780,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                           e.stopPropagation();
                           onDeleteMeasurement(m.id);
                         }}
-                        title="Mérés törlése"
                         className="p-1.5 rounded text-slate-400 hover:text-red-400 hover:bg-red-500/10"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -801,10 +799,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               <div className="py-10 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
                 <SlidersHorizontal className="w-7 h-7 text-slate-500 mx-auto" />
                 <div className="text-xs font-medium text-slate-300">
-                  Nincs kijelölt elem
+                  {lang === 'hu' ? 'Nincs kijelölt elem' : 'No element selected'}
                 </div>
                 <p className="text-xs text-slate-400">
-                  Kattints bármelyik építőelemre a 3D nézetben a BIM tulajdonságok megtekintéséhez.
+                  {t.inspector.selectElementPrompt}
                 </p>
               </div>
             ) : (
@@ -815,22 +813,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       {selectedElement.name}
                     </div>
                     <div className="text-xs text-sky-400 mt-0.5">
-                      {getIfcCategoryLabel(selectedElement.ifcType)}
+                      {getIfcCategoryLabel(selectedElement.ifcType, lang)}
                     </div>
                   </div>
                   <button
                     onClick={onFocusSelectedElement}
-                    title="Ráközelítés az elemre"
                     className="px-2.5 py-1.5 rounded-md bg-white/[0.06] hover:bg-white/[0.1] text-xs text-slate-200 flex items-center gap-1 shrink-0"
                   >
                     <Crosshair className="w-3.5 h-3.5" />
-                    <span>Fókusz</span>
+                    <span>{t.inspector.focus}</span>
                   </button>
                 </div>
 
                 <div className="space-y-2 text-xs">
                   <div className="flex justify-between gap-2">
-                    <span className="text-slate-400">Szint</span>
+                    <span className="text-slate-400">{t.inspector.storey}</span>
                     <span className="text-slate-200 text-right">{selectedElement.storeyName}</span>
                   </div>
                   <div className="flex justify-between gap-2">
@@ -841,7 +838,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   </div>
                   {selectedElement.globalId && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">GlobalId</span>
+                      <span className="text-slate-400">{t.inspector.guid}</span>
                       <span className="font-mono text-[11px] text-slate-300 truncate max-w-[190px]">
                         {selectedElement.globalId}
                       </span>
@@ -849,7 +846,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                   )}
                   {selectedDims && (
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Befoglaló méret</span>
+                      <span className="text-slate-400">{t.inspector.dimensions}</span>
                       <span className="font-mono tabular-nums text-slate-200">
                         {formatDistance(selectedDims.x, unitSystem)} ×{' '}
                         {formatDistance(selectedDims.z, unitSystem)} ×{' '}

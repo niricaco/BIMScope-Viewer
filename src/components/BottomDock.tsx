@@ -15,17 +15,9 @@ import {
   Scissors,
 } from 'lucide-react';
 import { ActiveTool, CameraPreset, NavMode, SectionAxis, SectionPlanesState } from '../types/bim';
+import { useTranslation } from '../i18n/useTranslation';
 
-export const VIEWPORT_BG_PRESETS = [
-  { id: 'dark', label: 'Sötét CAD', hex: '#0E1116' },
-  { id: 'slate', label: 'Palaszürke', hex: '#26303D' },
-  { id: 'steel', label: 'Műszaki szürke', hex: '#64748B' },
-  { id: 'light', label: 'Világos BIM', hex: '#E8EEF5' },
-  { id: 'white', label: 'Tiszta fehér', hex: '#FFFFFF' },
-  { id: 'blueprint', label: 'Tervrajz kék', hex: '#0F2342' },
-] as const;
-
-interface BottomDockProps {
+export interface BottomDockProps {
   collapsed: boolean;
   onToggleCollapse: () => void;
   navMode: NavMode;
@@ -80,7 +72,17 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onResetSections,
   onCameraPreset,
 }) => {
+  const { t } = useTranslation();
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
+
+  const VIEWPORT_BG_PRESETS = [
+    { id: 'dark', label: t.viewport.bgDark, hex: '#0E1116' },
+    { id: 'slate', label: t.viewport.bgSlate, hex: '#26303D' },
+    { id: 'steel', label: t.viewport.bgSteel, hex: '#64748B' },
+    { id: 'light', label: t.viewport.bgLight, hex: '#E8EEF5' },
+    { id: 'white', label: t.viewport.bgWhite, hex: '#FFFFFF' },
+    { id: 'blueprint', label: t.viewport.bgBlueprint, hex: '#0F2342' },
+  ] as const;
 
   return (
     <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-[95vw]">
@@ -92,12 +94,12 @@ export const BottomDock: React.FC<BottomDockProps> = ({
         {collapsed ? (
           <>
             <ChevronUp className="w-3.5 h-3.5" />
-            <span>Eszköztár megjelenítése (H)</span>
+            <span>{t.viewport.expandDock}</span>
           </>
         ) : (
           <>
             <ChevronDown className="w-3.5 h-3.5" />
-            <span>Elrejtés (H)</span>
+            <span>{t.viewport.collapseDock}</span>
           </>
         )}
       </button>
@@ -108,7 +110,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
           {bgPickerOpen && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#141922]/98 border border-white/15 shadow-2xl flex flex-wrap items-center gap-2.5">
               <span className="text-[11px] font-medium text-slate-300 whitespace-nowrap">
-                Viewport háttér:
+                {t.viewport.bgPickerTitle}
               </span>
               <div className="flex items-center gap-1.5">
                 {VIEWPORT_BG_PRESETS.map((preset) => {
@@ -135,7 +137,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </div>
               <label
                 className="flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#0E1116] border border-white/10 hover:border-white/25 text-[11px] text-slate-300 cursor-pointer whitespace-nowrap"
-                title="Egyéni háttérszín kiválasztása"
+                title={t.viewport.bgCustom}
               >
                 <input
                   type="color"
@@ -143,21 +145,21 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   onChange={(e) => onChangeBgColor(e.target.value)}
                   className="w-4 h-4 bg-transparent border-0 p-0 cursor-pointer"
                 />
-                <span>Egyéni</span>
+                <span>{t.viewport.bgCustom}</span>
               </label>
             </div>
           )}
 
-          {/* Stackable Multi-Axis Section Cut Bar (Horizontal Y + Vertical X + Vertical Z) */}
+          {/* Stackable Multi-Axis Section Cut Bar */}
           {sectionEnabled && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#141922]/96 border border-white/10 flex flex-col gap-2 shadow-lg min-w-[360px]">
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1">
                   {(
                     [
-                      { id: 'y', label: 'Vízszintes (Y)' },
-                      { id: 'x', label: 'Függőleges X' },
-                      { id: 'z', label: 'Függőleges Z' },
+                      { id: 'y', label: t.viewport.sectionHorizY },
+                      { id: 'x', label: t.viewport.sectionVertX },
+                      { id: 'z', label: t.viewport.sectionVertZ },
                     ] as { id: SectionAxis; label: string }[]
                   ).map((opt) => {
                     const active = sectionPlanes[opt.id].enabled;
@@ -165,7 +167,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       <button
                         key={opt.id}
                         onClick={() => onToggleSectionAxis(opt.id)}
-                        title="Több metszősík is bekapcsolható egyszerre (stackelhető)"
                         className={`px-2.5 py-1 rounded-md text-[11px] font-medium border transition-colors whitespace-nowrap ${
                           active
                             ? 'bg-sky-500 border-sky-400 text-slate-950 font-semibold'
@@ -182,9 +183,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 <button
                   onClick={onResetSections}
                   className="text-[11px] text-slate-400 hover:text-white transition-colors whitespace-nowrap px-1.5"
-                  title="Metszősíkok alaphelyzetbe állítása"
                 >
-                  Alaphelyzet
+                  {t.viewport.sectionReset}
                 </button>
               </div>
 
@@ -195,10 +195,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                   const bounds = sectionBoundsByAxis[axis];
                   const label =
                     axis === 'y'
-                      ? 'Magasság (Y)'
+                      ? t.viewport.sectionHeightY
                       : axis === 'x'
-                        ? 'Függőleges X'
-                        : 'Függőleges Z';
+                        ? t.viewport.sectionVertX
+                        : t.viewport.sectionVertZ;
                   return (
                     <div key={axis} className="flex items-center gap-2.5">
                       <span className="text-[11px] font-medium text-sky-300 w-24 shrink-0">
@@ -223,7 +223,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                       </span>
                       <button
                         onClick={() => onToggleSectionFlip(axis)}
-                        title="Vágás irányának megfordítása ezen a tengelyen"
                         className={`px-2 py-1 rounded-md text-[11px] font-medium flex items-center gap-1 border transition-colors whitespace-nowrap shrink-0 ${
                           state.flip
                             ? 'bg-sky-500/20 border-sky-400/50 text-sky-300'
@@ -231,7 +230,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                         }`}
                       >
                         <ArrowLeftRight className="w-3 h-3" />
-                        <span>Irány</span>
+                        <span>{t.viewport.sectionFlip}</span>
                       </button>
                     </div>
                   );
@@ -245,7 +244,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeNavMode('orbit')}
-                title="Orbit + WASD mozgás"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'orbit'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -253,11 +251,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Orbit className="w-3.5 h-3.5" />
-                <span>Orbit</span>
+                <span>{t.viewport.orbit}</span>
               </button>
               <button
                 onClick={() => onChangeNavMode('walk')}
-                title="Belső WASD séta és repülés (egérrel körülnézés)"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   navMode === 'walk'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -265,13 +262,13 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Footprints className="w-3.5 h-3.5" />
-                <span>WASD Séta</span>
+                <span>{t.viewport.walk}</span>
               </button>
             </div>
 
             {/* Walk Speed Control */}
             <div className="flex items-center gap-1.5 px-2 border-r border-white/10 shrink-0">
-              <span className="text-[11px] text-slate-400 whitespace-nowrap">Sebesség</span>
+              <span className="text-[11px] text-slate-400 whitespace-nowrap">{t.viewport.speed}</span>
               <input
                 type="range"
                 min={0.5}
@@ -280,7 +277,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 value={walkSpeed}
                 onChange={(e) => onChangeWalkSpeed(parseFloat(e.target.value))}
                 className="w-16 accent-sky-500 cursor-pointer"
-                title="WASD haladási sebesség (m/s)"
               />
               <span className="text-[11px] font-mono tabular-nums text-slate-300 w-12">
                 {walkSpeed}m/s
@@ -291,7 +287,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/[0.07] shrink-0">
               <button
                 onClick={() => onChangeTool('select')}
-                title="Elem kijelölése"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'select'
                     ? 'bg-white/15 text-white'
@@ -299,11 +294,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <MousePointer className="w-3.5 h-3.5" />
-                <span>Kijelölés</span>
+                <span>{t.viewport.select}</span>
               </button>
               <button
                 onClick={() => onChangeTool(activeTool === 'measure' ? 'select' : 'measure')}
-                title="Távolságmérés 2 pont között (M)"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   activeTool === 'measure'
                     ? 'bg-sky-500 text-slate-950 font-semibold'
@@ -311,7 +305,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Ruler className="w-3.5 h-3.5" />
-                <span>Mérés</span>
+                <span>{t.viewport.measure}</span>
               </button>
             </div>
 
@@ -319,7 +313,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 px-1.5 border-l border-r border-white/10 shrink-0">
               <button
                 onClick={onToggleEdges}
-                title="CAD kontúrélek be/ki"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   showEdges
                     ? 'bg-sky-500/20 text-sky-300'
@@ -327,11 +320,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Box className="w-3.5 h-3.5" />
-                <span>Élek</span>
+                <span>{t.viewport.edges}</span>
               </button>
               <button
                 onClick={onToggleXray}
-                title="Röntgen / Átlátszó nézet"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   xrayMode
                     ? 'bg-sky-500/20 text-sky-300'
@@ -339,11 +331,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Eye className="w-3.5 h-3.5" />
-                <span>Röntgen</span>
+                <span>{t.viewport.xray}</span>
               </button>
               <button
                 onClick={onToggleSection}
-                title="Metszősíkok (Vízszintes / Függőleges)"
                 className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   sectionEnabled
                     ? 'bg-sky-500/20 text-sky-300'
@@ -351,11 +342,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Scissors className="w-3.5 h-3.5" />
-                <span>Metszet</span>
+                <span>{t.viewport.section}</span>
               </button>
               <button
                 onClick={onToggleGrid}
-                title="Alaprács be/ki"
                 className={`p-1.5 rounded-md text-xs transition-colors shrink-0 ${
                   showGrid
                     ? 'bg-white/10 text-slate-100'
@@ -366,7 +356,6 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               </button>
               <button
                 onClick={() => setBgPickerOpen((v) => !v)}
-                title="Háttérszín módosítása"
                 className={`px-2 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   bgPickerOpen
                     ? 'bg-sky-500/20 text-sky-300'
@@ -374,7 +363,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 }`}
               >
                 <Palette className="w-3.5 h-3.5" />
-                <span>Háttér</span>
+                <span>{t.viewport.background}</span>
                 <span
                   className="w-2.5 h-2.5 rounded-sm border border-white/30 shrink-0"
                   style={{ backgroundColor: bgColor }}
@@ -386,10 +375,10 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 shrink-0">
               {(
                 [
-                  { id: 'iso', label: '3D' },
-                  { id: 'top', label: 'Felül' },
-                  { id: 'front', label: 'Elöl' },
-                  { id: 'right', label: 'Oldalt' },
+                  { id: 'iso', label: t.viewport.camIso },
+                  { id: 'top', label: t.viewport.camTop },
+                  { id: 'front', label: t.viewport.camFront },
+                  { id: 'right', label: t.viewport.camRight },
                 ] as { id: CameraPreset; label: string }[]
               ).map((cam) => (
                 <button
@@ -402,7 +391,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               ))}
               <button
                 onClick={() => onCameraPreset('fit')}
-                title="Teljes modell a nézetbe (Dupla görgőkatt / Dupla kétujjas kopp vagy F)"
+                title={t.viewport.fit}
                 className="p-1.5 rounded-md text-slate-300 hover:text-white hover:bg-white/[0.06] transition-colors shrink-0"
               >
                 <Maximize2 className="w-3.5 h-3.5" />

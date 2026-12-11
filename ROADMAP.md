@@ -9,7 +9,7 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [ ] **Performance tests with large (200–300 MB) models:** measure and document load time, memory use and FPS.
 
 ## 2. Usability
-- [ ] **English user interface** with a language switcher (English default, Hungarian kept as second language).
+- [x] **English user interface** with a language switcher (English default, Hungarian kept as second language).
 - [ ] **Saved viewpoints:** store and restore camera positions and section-plane setups per workspace.
 - [ ] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
 
