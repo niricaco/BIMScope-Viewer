@@ -57,6 +57,7 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMSco
   - **WASD Séta mód (`V`)**: Belső bejárás és szabad repülés egér-körülnézéssel (húzással vagy dupla kattintásos FPS nézettel) és görgővel állítható sebességgel.
 - **Pontos 3D mérés (`M`)**: Pont–pont távolságmérés automatikus sarokpont-illesztéssel (vertex snap), `ΔX / ΔY / ΔZ` bontással és `m / cm / mm` egységváltással.
 - **Réteg- és szintkezelés**: Az összes IFC entitás (`IfcWall`, `IfcSlab`, `IfcBeam`, `IfcColumn`, `IfcPipeSegment`, `IfcDuctSegment` stb.) és épületszint egyenkénti ki/bekapcsolása és izolálása. Ctrl/Cmd+kattintás az izolálásra további rétegeket ad a látható halmazhoz. **Színezés IFC kategória szerint**, rétegenkénti színválasztóval.
+- **Mentett nézőpontok**: kamera, metszősíkok és láthatóság elmentése névvel, visszaállítása; JSON export/import.
 - **Valós 3D Ütközésvizsgálat**: Két modell vagy két rétegcsoport közötti geometriai átfedés- és védőtávolság-vizsgálat (háromszög-háromszög szintű szűréssel), 3D kiemeléssel, fókuszálással, státuszkezeléssel és **CSV exporttal**.
 - **BIM tulajdonságvizsgáló & metszősík**: Kattintással megtekinthető IFC PropertySet-ek, CAD kontúrélek, Röntgen (átlátszó) mód és valós idejű vízszintes metszősík.
 - **Beépített 3 szakági minta projekt**: Azonnali kipróbálás 3 valós IFC2X3 modellel (szándékos gépészeti-szerkezeti ütközésekkel).

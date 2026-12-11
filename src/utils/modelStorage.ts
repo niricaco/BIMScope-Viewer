@@ -9,8 +9,9 @@ export interface SavedWorkspaceModel {
 
 const MODE_STORAGE_KEY = 'bimscope_workspace_mode';
 const DB_NAME = 'bimscope_workspace_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'user_models';
+export const VIEWPOINT_STORE_NAME = 'viewpoints';
 
 export function getWorkspaceMode(): WorkspaceMode {
   try {
@@ -32,7 +33,7 @@ export function setWorkspaceMode(mode: WorkspaceMode): void {
   }
 }
 
-function openWorkspaceDb(): Promise<IDBDatabase> {
+export function openWorkspaceDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     if (typeof indexedDB === 'undefined') {
       reject(new Error('IndexedDB not supported'));
@@ -43,6 +44,9 @@ function openWorkspaceDb(): Promise<IDBDatabase> {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+      }
+      if (!db.objectStoreNames.contains(VIEWPOINT_STORE_NAME)) {
+        db.createObjectStore(VIEWPOINT_STORE_NAME, { keyPath: 'id' });
       }
     };
     req.onsuccess = () => resolve(req.result);

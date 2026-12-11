@@ -18,7 +18,9 @@ import {
 } from '../types/bim';
 
 export interface CameraCommand {
-  type: CameraPreset | 'focus-box' | 'focus-point';
+  type: CameraPreset | 'focus-box' | 'focus-point' | 'viewpoint';
+  position?: [number, number, number];
+  target?: [number, number, number];
   box?: THREE.Box3;
   point?: [number, number, number];
   seq: number;
@@ -46,6 +48,8 @@ interface BimViewportProps {
   activeClashId: string | null;
   isolateClashes: boolean;
   cameraCommand: CameraCommand | null;
+  /** Filled by the viewport so the app can read the current camera (saved viewpoints). */
+  cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
   onSelectElement: (element: IfcElementRecord | null) => void;
   onAddMeasurement: (m: Omit<MeasurementRecord, 'id' | 'label'>) => void;
@@ -100,6 +104,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   activeClashId,
   isolateClashes,
   cameraCommand,
+  cameraStateGetterRef,
   measurements,
   onSelectElement,
   onAddMeasurement,
@@ -705,7 +710,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const center = new THREE.Vector3();
       const size = new THREE.Vector3();
 
-      if (cmd.type === 'focus-box' && cmd.box) {
+      if (cmd.type === 'viewpoint' && cmd.position && cmd.target) {
+        transition.targetPos.set(...cmd.position);
+        transition.targetLook.set(...cmd.target);
+        transition.keepOrientation = false;
+        transition.active = true;
+      } else if (cmd.type === 'focus-box' && cmd.box) {
         cmd.box.getCenter(center);
         cmd.box.getSize(size);
         const radius = Math.max(size.length() * 0.5, 1.5);
@@ -1783,6 +1793,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     ref.requestRender();
   }, [measurements, unitSystem]);
+
+  useEffect(() => {
+    if (!cameraStateGetterRef) return;
+    cameraStateGetterRef.current = () => {
+      const ref = sceneRefs.current;
+      if (!ref) return { position: [0, 0, 0], target: [0, 0, 0] };
+      const p = ref.camera.position;
+      const tg = ref.controls.target;
+      return { position: [p.x, p.y, p.z], target: [tg.x, tg.y, tg.z] };
+    };
+    return () => {
+      cameraStateGetterRef.current = null;
+    };
+  }, [cameraStateGetterRef]);
 
   // Camera Presets & Focus Commands
   useEffect(() => {
