@@ -108,14 +108,14 @@ export default function App() {
   const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
   const [showEdges, setShowEdges] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('bimscope_show_edges') !== '0';
+      return localStorage.getItem('bimscope_show_edges_v2') !== '0';
     } catch {
       return true;
     }
   });
   useEffect(() => {
     try {
-      localStorage.setItem('bimscope_show_edges', showEdges ? '1' : '0');
+      localStorage.setItem('bimscope_show_edges_v2', showEdges ? '1' : '0');
     } catch {
       // ignore storage restrictions
     }
