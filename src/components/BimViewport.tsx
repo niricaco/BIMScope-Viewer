@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
+import { CategoryColorMap, defaultCategoryHex } from '../utils/categoryColors';
 import {
   ActiveTool,
   CameraPreset,
@@ -35,6 +36,9 @@ interface BimViewportProps {
   showGrid: boolean;
   showEdges: boolean;
   xrayMode: boolean;
+  colorByCategory: boolean;
+  colorOverrideAll: boolean;
+  categoryColors: CategoryColorMap;
   sectionEnabled: boolean;
   sectionPlanes: SectionPlanesState;
   selectedElementId: string | null;
@@ -86,6 +90,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showGrid,
   showEdges,
   xrayMode,
+  colorByCategory,
+  colorOverrideAll,
+  categoryColors,
   sectionEnabled,
   sectionPlanes,
   selectedElementId,
@@ -1546,6 +1553,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             _tmpColor.setHex(0xfbbf24);
           } else if (model.useTintColor) {
             _tmpColor.setHex(tintHex);
+          } else if (colorByCategory && (colorOverrideAll || !inst.hasOwnColor)) {
+            _tmpColor.set(categoryColors[el.ifcType] ?? defaultCategoryHex(el.ifcType));
           } else {
             _tmpColor.setHex(inst.baseColorHex);
           }
@@ -1712,6 +1721,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     hiddenStoreys,
     showEdges,
     xrayMode,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
     sectionEnabled,
     selectedElementId,
     clashes,

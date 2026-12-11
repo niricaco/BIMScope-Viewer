@@ -384,6 +384,7 @@ export async function buildBatchesForPlacements(
           batch,
           instanceId,
           baseColorHex: color.getHex(),
+          hasOwnColor: p.hasColor,
         });
       }
     }

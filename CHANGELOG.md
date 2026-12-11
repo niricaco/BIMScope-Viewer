@@ -15,3 +15,5 @@
 - **Fix: Zoom Extents (double middle-click, two-finger double-tap, Fit button, 'F' key) now preserves current view direction, orientation, projection, and navigation mode while tightly framing visible elements.**
 - **Cross-platform distribution**: offline PWA + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) and Linux (`.AppImage` & `.deb`) packages.
 - **Fix: Zoom Extents is now a safe no-op when nothing is visible (all models/layers hidden) and never produces a non-finite camera position.**
+- **Colour by IFC category**: toolbar toggle and Layers panel option giving each IFC class a distinct default colour (elements with their own file colour keep it unless "Override all" is on); per-layer colour picker, "Reset colours", remembered per model file name in `localStorage`. Works with BatchedMesh instance colours, transparency, X-Ray, isolation and clash highlighting.
+- **Layers panel**: Ctrl/Cmd+click on the isolate button adds a layer to the visible set.

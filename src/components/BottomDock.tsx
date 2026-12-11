@@ -11,6 +11,7 @@ import {
   MousePointer,
   Orbit,
   Palette,
+  Paintbrush,
   Ruler,
   Scissors,
 } from 'lucide-react';
@@ -32,6 +33,8 @@ export interface BottomDockProps {
   onToggleEdges: () => void;
   xrayMode: boolean;
   onToggleXray: () => void;
+  colorByCategory: boolean;
+  onToggleColorByCategory: () => void;
   showGrid: boolean;
   onToggleGrid: () => void;
   sectionEnabled: boolean;
@@ -60,6 +63,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onToggleEdges,
   xrayMode,
   onToggleXray,
+  colorByCategory,
+  onToggleColorByCategory,
   showGrid,
   onToggleGrid,
   sectionEnabled,
@@ -332,6 +337,18 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               >
                 <Eye className="w-3.5 h-3.5" />
                 <span>{t.viewport.xray}</span>
+              </button>
+              <button
+                onClick={onToggleColorByCategory}
+                title={t.inspector.colorByCategoryTitle}
+                className={`px-2.5 py-1.5 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
+                  colorByCategory
+                    ? 'bg-sky-500/20 text-sky-300'
+                    : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                }`}
+              >
+                <Paintbrush className="w-3.5 h-3.5" />
+                <span>{t.viewport.colorByCategory}</span>
               </button>
               <button
                 onClick={onToggleSection}

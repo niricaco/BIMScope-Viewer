@@ -29,6 +29,8 @@ export interface ElementRenderInstance {
   batch: THREE.BatchedMesh;
   instanceId: number;
   baseColorHex: number;
+  /** True when the source file defines an explicit colour for this geometry. */
+  hasOwnColor: boolean;
 }
 
 export interface IfcElementRecord {

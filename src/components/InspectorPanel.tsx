@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { defaultCategoryHex } from '../utils/categoryColors';
 import {
   ClashRecord,
   ClashStatus,
@@ -55,7 +56,14 @@ interface InspectorPanelProps {
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
   onToggleTypeVisibility: (ifcType: string) => void;
-  onIsolateType: (ifcType: string) => void;
+  onIsolateType: (ifcType: string, additive?: boolean) => void;
+  colorByCategory: boolean;
+  colorOverrideAll: boolean;
+  categoryColors: Record<string, string>;
+  onToggleColorByCategory: () => void;
+  onToggleColorOverrideAll: () => void;
+  onChangeCategoryColor: (ifcType: string, hex: string) => void;
+  onResetCategoryColors: () => void;
   onShowAllTypes: () => void;
   onHideAllTypes: () => void;
   onToggleStoreyVisibility: (storeyName: string) => void;
@@ -131,6 +139,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     hiddenStoreys,
     onToggleTypeVisibility,
     onIsolateType,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
+    onToggleColorByCategory,
+    onToggleColorOverrideAll,
+    onChangeCategoryColor,
+    onResetCategoryColors,
     onShowAllTypes,
     onHideAllTypes,
     onToggleStoreyVisibility,
@@ -428,6 +443,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 </div>
               </div>
 
+              <div className="mb-2 space-y-1.5 text-[11px] text-slate-300">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={colorByCategory} onChange={onToggleColorByCategory} />
+                  <span>{t.inspector.colorByCategoryTitle}</span>
+                </label>
+                {colorByCategory && (
+                  <div className="flex items-center justify-between gap-2 pl-5">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={colorOverrideAll} onChange={onToggleColorOverrideAll} />
+                      <span>{t.inspector.colorOverrideAll}</span>
+                    </label>
+                    <button onClick={onResetCategoryColors} className="text-sky-400 hover:text-sky-300 font-medium shrink-0">
+                      {t.inspector.resetColors}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {aggregatedTypes.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4">
                   {lang === 'hu' ? 'Nincs megjeleníthető IFC réteg.' : 'No layers available.'}
@@ -467,11 +500,19 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </button>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <input
+                          type="color"
+                          title={t.inspector.layerColor}
+                          value={categoryColors[layer.ifcType] ?? defaultCategoryHex(layer.ifcType)}
+                          onChange={(e) => onChangeCategoryColor(layer.ifcType, e.target.value)}
+                          className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+                        />
                         <span className="text-[11px] font-mono tabular-nums text-slate-400">
                           {layer.count}
                         </span>
                         <button
-                          onClick={() => onIsolateType(layer.ifcType)}
+                          title={t.inspector.isolateHint}
+                          onClick={(e) => onIsolateType(layer.ifcType, e.ctrlKey || e.metaKey)}
                           className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-white/[0.06] transition-colors"
                         >
                           <Focus className="w-3 h-3" />
