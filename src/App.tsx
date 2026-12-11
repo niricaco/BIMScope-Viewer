@@ -45,6 +45,7 @@ import {
   removeSavedWorkspaceModel,
   saveWorkspaceModels,
   setWorkspaceMode,
+  flushSessionMeta,
   WorkspaceMode,
 } from './utils/modelStorage';
 import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
@@ -637,7 +638,10 @@ export default function App() {
   const saveStateNow = useCallback(() => {
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);
     saveTimerRef.current = null;
-    if (stateSaveReadyRef.current) writeWorkspaceState(latestStateRef.current());
+    if (stateSaveReadyRef.current) {
+      writeWorkspaceState(latestStateRef.current());
+      flushSessionMeta();
+    }
   }, []);
   const scheduleStateSave = useCallback(() => {
     if (saveTimerRef.current !== null) window.clearTimeout(saveTimerRef.current);

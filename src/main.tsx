@@ -4,6 +4,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider } from './i18n/useTranslation';
 import { migrateLocalStorage } from './utils/legacyMigration';
+import { prepareSession } from './utils/modelStorage';
 
 // Settings saved under the old app name (BIMScope Viewer) move to the new keys before anything reads them.
 migrateLocalStorage();
@@ -80,10 +81,13 @@ class AppErrorBoundary extends React.Component<
   }
 }
 
-createRoot(document.getElementById('root')!).render(
-  <AppErrorBoundary>
-    <LanguageProvider>
-      <App />
-    </LanguageProvider>
-  </AppErrorBoundary>
-);
+// Session data (and a closed tab's workspace a new tab takes over) must be settled before the app reads it.
+void prepareSession().then(() => {
+  createRoot(document.getElementById('root')!).render(
+    <AppErrorBoundary>
+      <LanguageProvider>
+        <App />
+      </LanguageProvider>
+    </AppErrorBoundary>
+  );
+});

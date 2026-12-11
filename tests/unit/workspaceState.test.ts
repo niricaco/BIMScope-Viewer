@@ -28,20 +28,24 @@ describe('workspace state', () => {
 });
 
 describe('session orphan detection', () => {
-  const now = 1_000_000;
+  const DAY = 24 * 3600_000;
+  const now = 100 * DAY;
   const sessions = [
     { sessionId: 'me', lastSeen: 0 },
-    { sessionId: 'open', lastSeen: now - 700_000 },
-    { sessionId: 'closedOld', lastSeen: now - 120_000 },
-    { sessionId: 'closedJustNow', lastSeen: now - 5_000 },
+    { sessionId: 'open', lastSeen: now - 40 * DAY },
+    { sessionId: 'closedOld', lastSeen: now - 31 * DAY },
+    { sessionId: 'closedRecent', lastSeen: now - 2 * DAY },
   ];
-  it('uses locks: only lock-less sessions past the grace period', () => {
+  it('keeps closed sessions for 30 days, deletes older lock-less ones', () => {
     expect(pickOrphans(sessions, new Set(['open']), now, 'me')).toEqual(['closedOld']);
+  });
+  it('an explicit grace of 0 treats every lock-less session as closed', () => {
+    expect(pickOrphans(sessions, new Set(['open']), now, 'me', 0)).toEqual(['closedOld', 'closedRecent']);
   });
   it('never removes the current session', () => {
     expect(pickOrphans(sessions, new Set(), now, 'me', 0)).not.toContain('me');
   });
   it('falls back to age only without Web Locks', () => {
-    expect(pickOrphans(sessions, null, now, 'me')).toEqual(['open']);
+    expect(pickOrphans(sessions, null, now, 'me')).toEqual(['open', 'closedOld']);
   });
 });

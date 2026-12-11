@@ -217,7 +217,7 @@ test('two tabs keep separate models across reloads', async ({ page, context }) =
   expect(new Set(dump.sessions).size).toBe(2);
 });
 
-test('data of a closed tab is cleaned up at the next start, live tabs keep theirs', async ({ page, context }) => {
+test('closed-tab data is kept for 30 days, then cleaned up; live tabs keep theirs', async ({ page, context }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
   await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
   await page.waitForTimeout(1000);
@@ -231,7 +231,7 @@ test('data of a closed tab is cleaned up at the next start, live tabs keep their
           const db = req.result;
           const tx = db.transaction(['models_s', 'sessions'], 'readwrite');
           tx.objectStore('models_s').put({ sessionId: 'ghost', id: 'x', fileName: 'ghost.ifc', buffer: new Uint8Array(10), addedAt: 1 });
-          tx.objectStore('sessions').put({ sessionId: 'ghost', lastSeen: Date.now() - 3_600_000 });
+          tx.objectStore('sessions').put({ sessionId: 'ghost', lastSeen: Date.now() - 31 * 24 * 3600_000 });
           tx.oncomplete = () => {
             db.close();
             resolve();
@@ -246,6 +246,35 @@ test('data of a closed tab is cleaned up at the next start, live tabs keep their
   const dump = await idbDump(page);
   expect(dump.models.some((m) => m.endsWith('red-box.glb'))).toBe(true);
   expect(dump.models.some((m) => m.includes('ghost'))).toBe(false);
+});
+
+test('a closed tab keeps its data, a duplicated tab gets a copy', async ({ page, context }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await page.waitForTimeout(1000);
+  const firstId = await page.evaluate(() => sessionStorage.getItem('kubiro_session_id'));
+
+  // Duplicate: a new tab that inherited this tab's sessionStorage (same id while the original is open).
+  const dup = await context.newPage();
+  await dup.addInitScript((id) => {
+    // what "Duplicate tab" does: the new tab inherits the sessionStorage of the original
+    if (!sessionStorage.getItem('kubiro_session_id')) {
+      sessionStorage.setItem('kubiro_session_id', id!);
+      sessionStorage.setItem('kubiro_workspace_mode_s', 'custom');
+    }
+  }, firstId);
+  await dup.goto('/');
+  await expect(dup.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
+  expect(await dup.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).not.toBe(firstId);
+
+  // Closing both tabs and opening a new one removes nothing (30-day retention).
+  await dup.close();
+  await page.close();
+  const fresh = await context.newPage();
+  await fresh.goto('/');
+  await fresh.waitForTimeout(3000);
+  const dump = await idbDump(fresh);
+  expect(dump.models.filter((m) => m.endsWith('red-box.glb')).length).toBe(2);
 });
 
 test('view state survives a reload: section planes and the saved camera', async ({ page }) => {
@@ -281,6 +310,9 @@ test('pre-session saved models move into the first tab session', async ({ page }
       new Promise<void>((resolve, reject) => {
         localStorage.setItem('kubiro_workspace_mode', 'custom');
         sessionStorage.clear();
+        const del = indexedDB.deleteDatabase('kubiro_workspace_db'); // the app already created a v3 database
+        del.onerror = () => reject(del.error);
+        del.onsuccess = () => undefined;
         const req = indexedDB.open('kubiro_workspace_db', 2);
         req.onupgradeneeded = () => {
           req.result.createObjectStore('user_models', { keyPath: 'id' });
@@ -303,4 +335,30 @@ test('pre-session saved models move into the first tab session', async ({ page }
   await expect(page.getByText('legacy.obj').first()).toBeVisible({ timeout: 30_000 });
   const dump = await idbDump(page);
   expect(dump.models.some((m) => m.endsWith('|legacy.obj'))).toBe(true);
+});
+
+test('a new empty tab takes over the last closed tab, viewpoints are shared', async ({ context }) => {
+  const keeper = await context.newPage();
+  await keeper.goto('/icon.svg'); // keeps the browser context alive without being an app tab
+  const first = await context.newPage();
+  await first.goto('/');
+  await first.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
+  await expect(first.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await first.waitForTimeout(1500);
+  const sidFirst = await first.evaluate(() => sessionStorage.getItem('kubiro_session_id'));
+
+  // A second tab opened while the first is still open stays separate (does not take over a live session).
+  const second = await context.newPage();
+  await second.goto('/');
+  await second.waitForTimeout(2500);
+  await expect(second.getByText('red-box.glb')).toHaveCount(0);
+  expect(await second.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).not.toBe(sidFirst);
+  await second.close();
+
+  await first.close();
+  await keeper.waitForTimeout(1500); // let the closed tab's lock go
+  const third = await context.newPage();
+  await third.goto('/');
+  await expect(third.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
+  expect(await third.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).toBe(sidFirst);
 });

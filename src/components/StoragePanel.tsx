@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { clearStoredData, getStorageInfo, type StorageInfo } from '../utils/modelStorage';
+import { clearStoredData, deleteClosedSession, getStorageInfo, restoreClosedSession, type StorageInfo } from '../utils/modelStorage';
 import { useTranslation } from '../i18n/useTranslation';
 
 export function formatBytes(n: number): string {
@@ -42,8 +42,36 @@ export const StoragePanel: React.FC = () => {
               {t.storage.thisTab}: {info.ownModels} × {formatBytes(info.ownBytes)}
             </div>
             <div>
-              {t.storage.otherTabs}: {info.otherLive} · {t.storage.closedTabs}: {info.orphaned}
+              {t.storage.otherTabs}: {info.otherLive} · {t.storage.viewpoints}: {info.viewpoints}
             </div>
+            {info.closed.length > 0 && (
+              <div className="space-y-1" data-testid="closed-sessions">
+                <div className="text-slate-400">{t.storage.closedTabs}</div>
+                {info.closed.map((c) => (
+                  <div key={c.sessionId} className="flex items-center justify-between gap-2 rounded bg-white/[0.04] px-2 py-1">
+                    <span className="truncate">
+                      {new Date(c.lastSeen).toLocaleString()} · {c.models} × {formatBytes(c.bytes)}
+                    </span>
+                    <span className="flex gap-1 shrink-0">
+                      {c.models > 0 && (
+                        <button onClick={() => void restoreClosedSession(c.sessionId)} className="px-1.5 py-0.5 rounded bg-sky-500/80 hover:bg-sky-500 text-slate-950 font-medium">
+                          {t.storage.restore}
+                        </button>
+                      )}
+                      <button
+                        onClick={async () => {
+                          await deleteClosedSession(c.sessionId);
+                          refresh();
+                        }}
+                        className="px-1.5 py-0.5 rounded bg-white/10 hover:bg-white/20"
+                      >
+                        {t.storage.delete}
+                      </button>
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </>
         ) : (
           <div>…</div>

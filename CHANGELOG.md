@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.8.1] - 2026-12-11
+
+### Changed
+- Closing a tab no longer loses its work: a closed tab's session (models, view) is kept for 30 days. A new, empty tab automatically takes over the most recently closed session; tabs that are open at the same time stay separate.
+- Saved viewpoints are shared by all tabs and are never deleted together with a session.
+- The Storage panel lists closed sessions (date, models, size) with Restore and Delete; "Delete stored data" still removes everything at once.
+
+### Fixed
+- A reloading tab waits up to 2 s for its own session lock instead of immediately starting an empty session.
+- A duplicated tab starts with a copy of the original tab's models.
+
 ## [1.8.0] - 2026-12-11
 
 ### Added

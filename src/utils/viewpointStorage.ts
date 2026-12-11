@@ -1,4 +1,4 @@
-import { openWorkspaceDb, VIEWPOINT_STORE } from './modelStorage';
+import { GLOBAL_VIEWPOINTS, openWorkspaceDb, VIEWPOINT_STORE } from './modelStorage';
 import { ensureSession } from './session';
 import type { SavedViewpoint, SectionPlanesState } from '../types/bim';
 
@@ -8,7 +8,8 @@ async function tx<T>(
   mode: IDBTransactionMode,
   run: (store: IDBObjectStore, sid: string) => IDBRequest<T> | void
 ): Promise<T | undefined> {
-  const sid = await ensureSession();
+  await ensureSession();
+  const sid = GLOBAL_VIEWPOINTS;
   const db = await openWorkspaceDb();
   return new Promise<T | undefined>((resolve, reject) => {
     const t = db.transaction(VIEWPOINT_STORE, mode);
@@ -24,7 +25,7 @@ async function tx<T>(
   });
 }
 
-/** Viewpoints belong to this tab's session. */
+/** Viewpoints are shared by all tabs and survive closed sessions. */
 export async function loadViewpoints(): Promise<SavedViewpoint[]> {
   try {
     const all = (await tx<Array<SavedViewpoint & { sessionId?: string }>>('readonly', (s, sid) => s.getAll(range(sid)))) ?? [];
