@@ -283,7 +283,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     grid: THREE.GridHelper;
     clipPlanes: { y: THREE.Plane; x: THREE.Plane; z: THREE.Plane };
     activeClipPlanes: THREE.Plane[];
-    snapMarker: THREE.Mesh;
+    snapMarker: THREE.Sprite;
+    snapTex: { vertex: THREE.CanvasTexture; surface: THREE.CanvasTexture };
     pendingMarker: THREE.Mesh;
     previewLine: THREE.Line;
     pendingPoint: THREE.Vector3 | null;
@@ -419,9 +420,37 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     // Measurement interactive helpers
-    const snapMarker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.11, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0x38bdf8, depthTest: false })
+    // CAD-style hover markers drawn as fixed-size screen sprites (never grow with distance)
+    const makeSnapTexture = (kind: 'vertex' | 'surface') => {
+      const c = document.createElement('canvas');
+      c.width = 64;
+      c.height = 64;
+      const g = c.getContext('2d')!;
+      g.lineJoin = 'round';
+      const draw = (color: string, w: number) => {
+        g.strokeStyle = color;
+        g.lineWidth = w;
+        if (kind === 'vertex') {
+          g.strokeRect(14, 14, 36, 36);
+        } else {
+          g.beginPath();
+          g.arc(32, 32, 14, 0, Math.PI * 2);
+          g.stroke();
+          g.beginPath();
+          g.moveTo(32, 22); g.lineTo(32, 42);
+          g.moveTo(22, 32); g.lineTo(42, 32);
+          g.stroke();
+        }
+      };
+      draw('#0b1220', 8);
+      draw(kind === 'vertex' ? '#22d3ee' : '#f8fafc', 4);
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    const snapTex = { vertex: makeSnapTexture('vertex'), surface: makeSnapTexture('surface') };
+    const snapMarker = new THREE.Sprite(
+      new THREE.SpriteMaterial({ map: snapTex.surface, depthTest: false, sizeAttenuation: false })
     );
     snapMarker.renderOrder = 999;
     snapMarker.visible = false;
@@ -992,6 +1021,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       clipPlanes,
       activeClipPlanes: [],
       snapMarker,
+      snapTex,
       pendingMarker,
       previewLine,
       pendingPoint: null,
@@ -1211,9 +1241,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           ref.hoverPoint = res.point;
           ref.snapMarker.position.copy(res.point);
           ref.snapMarker.visible = true;
-          (ref.snapMarker.material as THREE.MeshBasicMaterial).color.setHex(
-            res.snapped ? 0x22d3ee : 0xf8fafc
-          );
+          (ref.snapMarker.material as THREE.SpriteMaterial).map = res.snapped
+            ? ref.snapTex.vertex
+            : ref.snapTex.surface;
+          // ~22 px square on screen regardless of distance
+          const hPx = Math.max(1, ref.renderer.domElement.clientHeight);
+          const sc = (22 / hPx) * 2 * Math.tan(THREE.MathUtils.degToRad(ref.camera.fov) / 2);
+          ref.snapMarker.scale.set(sc, sc, 1);
           setSnapKind(res.snapped ? 'vertex' : 'surface');
 
           if (ref.pendingPoint) {
@@ -1860,10 +1894,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       let limited = false;
       // Small world-space pieces are merged into ~4M-float blocks as we go, so the final step never
       // needs a second full-size copy (halves the peak memory).
-      const blocks: Float32Array[] = [];
       let pieces: Float32Array[] = [];
       let pieceFloats = 0;
       const BLOCK_FLOATS = 4_000_000;
+      // Blocks are published as soon as they are ready so edges appear progressively on huge models
+      // (the previous edge set is replaced when the first new block arrives).
+      let published = false;
       const flushPieces = () => {
         if (pieceFloats === 0) return;
         const block = new Float32Array(pieceFloats);
@@ -1872,9 +1908,18 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           block.set(c, o);
           o += c.length;
         }
-        blocks.push(block);
         pieces = [];
         pieceFloats = 0;
+        if (!published) {
+          clearEdges();
+          published = true;
+        }
+        const edgeGeom = new THREE.BufferGeometry();
+        edgeGeom.setAttribute('position', new THREE.BufferAttribute(block, 3));
+        const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
+        edgeLines.raycast = () => {};
+        ref.edgeGroup.add(edgeLines);
+        ref.requestRender();
       };
       let totalFloats = 0;
       let sliceStart = performance.now();
@@ -1914,7 +1959,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
             if (!localEdges) {
-              const eg = new THREE.EdgesGeometry(m.geometry, 26);
+              const eg = new THREE.EdgesGeometry(m.geometry, 18);
               const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
               localEdges = new Float32Array(ePos.array);
               ref.edgeGeomCache.set(m.geometry, localEdges);
@@ -1934,7 +1979,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             }
             pieces.push(worldEdges);
             pieceFloats += worldEdges.length;
-            if (pieceFloats >= BLOCK_FLOATS) flushPieces();
+            if (pieceFloats >= (published ? BLOCK_FLOATS : 400_000)) flushPieces();
             totalFloats += worldEdges.length;
           }
 
@@ -1949,18 +1994,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (cancelled) return;
       setEdgesLimited(limited);
 
-      clearEdges();
+      flushPieces();
+      if (!published) clearEdges();
       onEdgeProgress?.(null);
-      if (totalFloats > 0) {
-        flushPieces();
-        for (const block of blocks) {
-          const edgeGeom = new THREE.BufferGeometry();
-          edgeGeom.setAttribute('position', new THREE.BufferAttribute(block, 3));
-          const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
-          edgeLines.raycast = () => {};
-          ref.edgeGroup.add(edgeLines);
-        }
-      }
       ref.requestRender();
     };
 

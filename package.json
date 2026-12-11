@@ -1,7 +1,7 @@
 {
   "name": "bimscope-viewer",
   "private": false,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Cross-platform 3D IFC BIM viewer, inspector, section cutter, and clash detection workspace.",
   "author": {
     "name": "Peter Kubis",

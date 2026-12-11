@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.1.1] - 2026-12-11
+
+- **Edges appear progressively.** On huge models the first edge blocks are shown as soon as they are built instead of only at the very end, so edges visibly start right after loading.
+- **Edges: lower angle threshold (26° → 18°)** so more shallow edges are detected.
+- **Measure hover marker is now small and fixed-size.** The big sphere is replaced by a ~22 px screen-space marker: a cyan square for point snaps and a white ring with a cross for surfaces.
+
 ## [1.1.0] - 2026-12-11
 
 - **Build version on screen.** The header and the Help/About panel show the app version, short commit hash and build date (for example `v1.0.0 · 65ee6b1 · 2026-12-11 20:44`), so it is visible which build is running.
