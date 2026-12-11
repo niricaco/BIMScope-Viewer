@@ -321,6 +321,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
             <div className="flex items-center gap-1 px-1.5 border-l border-r border-white/10 shrink-0">
               <button
                 onClick={onToggleEdges}
+                title={edgeProgress != null ? t.viewport.edgesBuilding : undefined}
                 className={`px-2.5 py-1.5 pointer-coarse:px-3.5 pointer-coarse:py-3 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 ${
                   showEdges
                     ? 'bg-sky-500/20 text-sky-300'
@@ -332,10 +333,8 @@ export const BottomDock: React.FC<BottomDockProps> = ({
                 ) : (
                   <Box className="w-3.5 h-3.5" />
                 )}
-                <span>
-                  {edgeProgress != null
-                    ? `${t.viewport.edgesBuilding} ${edgeProgress}%`
-                    : t.viewport.edges}
+                <span className="inline-block min-w-[3.25rem] tabular-nums">
+                  {edgeProgress != null ? `${edgeProgress}%` : t.viewport.edges}
                 </span>
               </button>
               <button

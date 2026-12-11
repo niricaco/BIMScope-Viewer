@@ -1821,7 +1821,24 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const maxEdgeFloats = coarse ? 6_000_000 : 24_000_000;
       let processedTris = 0;
       let limited = false;
-      const chunks: Float32Array[] = [];
+      // Small world-space pieces are merged into ~4M-float blocks as we go, so the final step never
+      // needs a second full-size copy (halves the peak memory).
+      const blocks: Float32Array[] = [];
+      let pieces: Float32Array[] = [];
+      let pieceFloats = 0;
+      const BLOCK_FLOATS = 4_000_000;
+      const flushPieces = () => {
+        if (pieceFloats === 0) return;
+        const block = new Float32Array(pieceFloats);
+        let o = 0;
+        for (const c of pieces) {
+          block.set(c, o);
+          o += c.length;
+        }
+        blocks.push(block);
+        pieces = [];
+        pieceFloats = 0;
+      };
       let totalFloats = 0;
       let sliceStart = performance.now();
 
@@ -1873,7 +1890,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               worldEdges[i + 1] = matArr[1] * x + matArr[5] * y + matArr[9] * z + matArr[13];
               worldEdges[i + 2] = matArr[2] * x + matArr[6] * y + matArr[10] * z + matArr[14];
             }
-            chunks.push(worldEdges);
+            pieces.push(worldEdges);
+            pieceFloats += worldEdges.length;
+            if (pieceFloats >= BLOCK_FLOATS) flushPieces();
             totalFloats += worldEdges.length;
           }
 
@@ -1891,17 +1910,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       clearEdges();
       onEdgeProgress?.(null);
       if (totalFloats > 0) {
-        const merged = new Float32Array(totalFloats);
-        let offset = 0;
-        for (const c of chunks) {
-          merged.set(c, offset);
-          offset += c.length;
+        flushPieces();
+        for (const block of blocks) {
+          const edgeGeom = new THREE.BufferGeometry();
+          edgeGeom.setAttribute('position', new THREE.BufferAttribute(block, 3));
+          const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
+          edgeLines.raycast = () => {};
+          ref.edgeGroup.add(edgeLines);
         }
-        const edgeGeom = new THREE.BufferGeometry();
-        edgeGeom.setAttribute('position', new THREE.BufferAttribute(merged, 3));
-        const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
-        edgeLines.raycast = () => {};
-        ref.edgeGroup.add(edgeLines);
       }
       ref.requestRender();
     };
