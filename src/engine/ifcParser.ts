@@ -384,7 +384,8 @@ export async function buildBatchesForPlacements(
           batch,
           instanceId,
           baseColorHex: color.getHex(),
-          hasOwnColor: p.hasColor,
+          // Neutral white/grey file colours (typical Revit default) count as "uncoloured".
+          hasOwnColor: p.hasColor && Math.max(p.r, p.g, p.b) - Math.min(p.r, p.g, p.b) > 0.1,
         });
       }
     }

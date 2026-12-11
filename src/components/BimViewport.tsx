@@ -909,6 +909,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (document.pointerLockElement) {
           document.exitPointerLock();
         }
+        if (stateRef.current.selectedElementId) stateRef.current.onSelectElement(null);
         return;
       }
       if (e.code === 'KeyL' && stateRef.current.navMode === 'walk') {
@@ -1198,7 +1199,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       if (s.activeTool === 'select') {
         const res = raycastWithSnap(e.clientX, e.clientY, false);
-        s.onSelectElement(res?.element ?? null);
+        // Shift+click on the selected element deselects it (CAD style); empty space deselects too.
+        if (e.shiftKey && res?.element && res.element.id === s.selectedElementId) {
+          s.onSelectElement(null);
+        } else {
+          s.onSelectElement(res?.element ?? null);
+        }
       }
     };
 
