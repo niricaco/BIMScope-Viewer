@@ -641,6 +641,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       setProjectedLabels(next);
     }
 
+    // Measurement end markers keep a fixed on-screen size: each frame their scale is set from the
+    // camera distance, and they turn to face the camera.
+    function updateMeasureMarkers() {
+      const h = Math.max(1, renderer.domElement.clientHeight);
+      for (const ch of measureGroup.children) {
+        const px = ch.userData.screenPx as number | undefined;
+        if (!px) continue;
+        const dist = camera.position.distanceTo(ch.position);
+        const worldPerPx = (2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / h;
+        ch.quaternion.copy(camera.quaternion);
+        ch.scale.setScalar(px * worldPerPx);
+      }
+    }
+
     let lastLabelSync = 0;
     function requestRender() {
       if (disposed) return;
@@ -655,6 +669,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (stateRef.current.navMode === 'orbit') {
           controls.update();
         }
+        updateMeasureMarkers();
         renderer.render(scene, camera);
 
         const now = performance.now();
@@ -1984,14 +1999,20 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       line.renderOrder = 980;
       ref.measureGroup.add(line);
 
+      // CAD-style endpoint cross: small, fixed screen size (see updateMeasureMarkers), always on top.
       for (const pt of [v1, v2]) {
-        const dot = new THREE.Mesh(
-          new THREE.SphereGeometry(0.085, 14, 14),
-          new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
+        const cross = new THREE.LineSegments(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0),
+            new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0),
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xfacc15, depthTest: false, transparent: true })
         );
-        dot.position.copy(pt);
-        dot.renderOrder = 981;
-        ref.measureGroup.add(dot);
+        cross.position.copy(pt);
+        cross.userData.screenPx = 7;
+        cross.raycast = () => {};
+        cross.renderOrder = 981;
+        ref.measureGroup.add(cross);
       }
     }
 
