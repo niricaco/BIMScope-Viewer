@@ -26,3 +26,4 @@
 - **Fix: a manually chosen layer colour now always wins over the colours stored in the file; "Reset colours" restores them.**
 - **Selection**: Esc or Shift+click (first Esc only cancels a pending measurement or FPS lock) on the selected element deselects it (clicking empty space already did). **Colour by category** treats neutral white/grey file colours as uncoloured, so only genuinely coloured elements keep their file colour.
 - **IFC4X3**: verified loading of IFC4X3 files with the current `web-ifc` (schema detection and geometry streaming); added readable layer names for common infrastructure classes (road, bridge, railway, pavement, kerb, earthworks, piles…). Supported schemas: IFC2X3, IFC4, IFC4X3.
+- **Saved viewpoints**: save camera position/target, section planes and layer/storey/model visibility under a name; restore, rename, delete; stored in IndexedDB with the workspace; JSON export/import.

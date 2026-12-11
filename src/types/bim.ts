@@ -4,7 +4,7 @@ export type NavMode = 'orbit' | 'walk';
 export type ActiveTool = 'select' | 'measure';
 export type UnitSystem = 'm' | 'cm' | 'mm';
 export type CameraPreset = 'iso' | 'top' | 'front' | 'right' | 'fit';
-export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'properties';
+export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'properties' | 'views';
 export type SectionAxis = 'y' | 'x' | 'z';
 
 export interface SectionPlaneState {
@@ -124,4 +124,16 @@ export interface ClashRecord {
   intersectionMax: [number, number, number];
   penetrationMm: number;
   storeyName: string;
+}
+
+export interface SavedViewpoint {
+  id: string;
+  name: string;
+  createdAt: number;
+  camera: { position: [number, number, number]; target: [number, number, number] };
+  section: { enabled: boolean; planes: SectionPlanesState };
+  hiddenTypes: string[];
+  hiddenStoreys: string[];
+  /** File names of models that were hidden (ids change between sessions). */
+  hiddenModels: string[];
 }

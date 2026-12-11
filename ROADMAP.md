@@ -10,7 +10,7 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 
 ## 2. Usability
 - [x] **English user interface** with a language switcher (English default, Hungarian kept as second language).
-- [ ] **Saved viewpoints:** store and restore camera positions and section-plane setups per workspace.
+- [x] **Saved viewpoints:** store and restore camera positions and section-plane setups per workspace.
 - [ ] **Touch & tablet polish:** on-screen controls for walk mode and measurement on touch devices.
 
 ## 3. File formats

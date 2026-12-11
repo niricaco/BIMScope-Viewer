@@ -11,6 +11,7 @@ import {
   Focus,
   Layers,
   Palette,
+  Pencil,
   Ruler,
   SlidersHorizontal,
   Trash2,
@@ -24,6 +25,7 @@ import {
   InspectorTab,
   LoadedIfcModel,
   MeasurementRecord,
+  SavedViewpoint,
   UnitSystem,
 } from '../types/bim';
 import { ClashTargetFilter } from '../engine/clashDetection';
@@ -65,6 +67,15 @@ interface InspectorPanelProps {
   onChangeCategoryColor: (ifcType: string, hex: string) => void;
   onResetCategoryColors: () => void;
   onCommitCategoryColors: () => void;
+
+  // Saved viewpoints
+  viewpoints: SavedViewpoint[];
+  onSaveViewpoint: (name: string) => void;
+  onRestoreViewpoint: (id: string) => void;
+  onRenameViewpoint: (id: string, name: string) => void;
+  onDeleteViewpoint: (id: string) => void;
+  onExportViewpoints: () => void;
+  onImportViewpoints: (file: File) => void;
   onShowAllTypes: () => void;
   onHideAllTypes: () => void;
   onToggleStoreyVisibility: (storeyName: string) => void;
@@ -188,6 +199,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onChangeCategoryColor,
     onResetCategoryColors,
     onCommitCategoryColors,
+    viewpoints,
+    onSaveViewpoint,
+    onRestoreViewpoint,
+    onRenameViewpoint,
+    onDeleteViewpoint,
+    onExportViewpoints,
+    onImportViewpoints,
     onShowAllTypes,
     onHideAllTypes,
     onToggleStoreyVisibility,
@@ -219,6 +237,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     selectedElement,
     onFocusSelectedElement,
   } = props;
+
+  const [viewpointDraft, setViewpointDraft] = React.useState('');
+  const [renamingId, setRenamingId] = React.useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = React.useState('');
 
   // Aggregate layers across all loaded models
   const aggregatedTypes = useMemo(() => {
@@ -273,6 +295,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const tabs: { id: InspectorTab; label: string; count?: number }[] = [
     { id: 'models', label: t.inspector.modelsTab, count: models.length },
     { id: 'layers', label: t.inspector.layersTab, count: aggregatedTypes.length },
+    { id: 'views', label: t.inspector.viewsTab, count: viewpoints.length },
     { id: 'clash', label: t.inspector.clashTab, count: clashes.length },
     { id: 'measure', label: t.inspector.measureTab, count: measurements.length },
     { id: 'properties', label: t.inspector.elementTab },
@@ -622,6 +645,110 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
         )}
 
         {/* 3. CLASH DETECTION TAB */}
+        {activeTab === 'views' && (
+          <div className="space-y-3">
+            <h3 className="text-xs font-semibold text-slate-200">{t.inspector.viewsTitle}</h3>
+            <form
+              className="flex items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                onSaveViewpoint(viewpointDraft.trim());
+                setViewpointDraft('');
+              }}
+            >
+              <input
+                value={viewpointDraft}
+                onChange={(e) => setViewpointDraft(e.target.value)}
+                placeholder={t.inspector.viewpointName}
+                maxLength={80}
+                className="min-w-0 flex-1 px-2 py-1.5 rounded-md bg-white/[0.05] border border-white/[0.1] text-xs text-slate-100 placeholder:text-slate-500"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1.5 rounded-md bg-sky-500 hover:bg-sky-400 text-white text-xs font-medium whitespace-nowrap"
+              >
+                {t.inspector.saveViewpoint}
+              </button>
+            </form>
+            <div className="flex items-center gap-3 text-[11px]">
+              <button
+                onClick={onExportViewpoints}
+                disabled={viewpoints.length === 0}
+                className="text-sky-400 hover:text-sky-300 font-medium disabled:opacity-40"
+              >
+                {t.inspector.exportViewpoints}
+              </button>
+              <label className="text-sky-400 hover:text-sky-300 font-medium cursor-pointer">
+                {t.inspector.importViewpoints}
+                <input
+                  type="file"
+                  accept=".json,application/json"
+                  className="hidden"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) onImportViewpoints(f);
+                    e.target.value = '';
+                  }}
+                />
+              </label>
+            </div>
+            {viewpoints.length === 0 ? (
+              <p className="text-xs text-slate-500 py-3">{t.inspector.noViewpoints}</p>
+            ) : (
+              <div className="divide-y divide-white/[0.05]">
+                {viewpoints.map((vp) => (
+                  <div key={vp.id} className="py-2 flex items-center gap-2">
+                    {renamingId === vp.id ? (
+                      <input
+                        autoFocus
+                        value={renameDraft}
+                        onChange={(e) => setRenameDraft(e.target.value)}
+                        onBlur={() => {
+                          if (renameDraft.trim()) onRenameViewpoint(vp.id, renameDraft.trim());
+                          setRenamingId(null);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+                          if (e.key === 'Escape') {
+                            setRenameDraft('');
+                            setRenamingId(null);
+                          }
+                        }}
+                        maxLength={80}
+                        className="min-w-0 flex-1 px-2 py-1 rounded-md bg-white/[0.05] border border-white/[0.1] text-xs text-slate-100"
+                      />
+                    ) : (
+                      <button
+                        onClick={() => onRestoreViewpoint(vp.id)}
+                        className="min-w-0 flex-1 text-left text-xs text-slate-200 hover:text-white truncate"
+                      >
+                        {vp.name}
+                      </button>
+                    )}
+                    <button
+                      title={t.inspector.renameViewpoint}
+                      onClick={() => {
+                        setRenameDraft(vp.name);
+                        setRenamingId(vp.id);
+                      }}
+                      className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-white/[0.06]"
+                    >
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      title={t.inspector.deleteViewpoint}
+                      onClick={() => onDeleteViewpoint(vp.id)}
+                      className="p-1 rounded text-slate-400 hover:text-red-300 hover:bg-white/[0.06]"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {activeTab === 'clash' && (
           <div className="space-y-4">
             <div className="space-y-3 pb-3 border-b border-white/[0.08]">

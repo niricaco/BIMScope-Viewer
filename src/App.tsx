@@ -21,6 +21,7 @@ import {
   CameraPreset,
   ClashRecord,
   ClashStatus,
+  SavedViewpoint,
   IfcElementRecord,
   InspectorTab,
   LoadedIfcModel,
@@ -39,6 +40,7 @@ import {
   setWorkspaceMode,
   WorkspaceMode,
 } from './utils/modelStorage';
+import { deleteViewpoint, loadViewpoints, parseViewpointsJson, putViewpoints } from './utils/viewpointStorage';
 import { useTranslation } from './i18n/useTranslation';
 
 interface LoadingProgressState {
@@ -150,6 +152,16 @@ export default function App() {
   const [clashes, setClashes] = useState<ClashRecord[]>([]);
   const [activeClashId, setActiveClashId] = useState<string | null>(null);
   const [clashHasRun, setClashHasRun] = useState(false);
+
+  // Saved viewpoints (IndexedDB, same database as the workspace models)
+  const [viewpoints, setViewpoints] = useState<SavedViewpoint[]>([]);
+  const cameraStateGetterRef = useRef<
+    (() => { position: [number, number, number]; target: [number, number, number] }) | null
+  >(null);
+
+  useEffect(() => {
+    void loadViewpoints().then(setViewpoints);
+  }, []);
 
   const issueCameraCommand = useCallback(
     (cmd: Omit<CameraCommand, 'seq'>) => {
@@ -696,6 +708,68 @@ export default function App() {
     persistCategoryColors({});
   };
 
+  const saveViewpoint = (name: string) => {
+    const cam = cameraStateGetterRef.current?.();
+    if (!cam) return;
+    const vp: SavedViewpoint = {
+      id: `vp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
+      name: name || `${t.inspector.defaultViewpointName} ${viewpoints.length + 1}`,
+      createdAt: Date.now(),
+      camera: cam,
+      section: { enabled: sectionEnabled, planes: structuredClone(sectionPlanes) },
+      hiddenTypes: Array.from(hiddenTypes),
+      hiddenStoreys: Array.from(hiddenStoreys),
+      hiddenModels: models.filter((m) => !m.visible).map((m) => m.fileName),
+    };
+    setViewpoints((prev) => [...prev, vp]);
+    void putViewpoints([vp]);
+  };
+
+  const restoreViewpoint = (id: string) => {
+    const vp = viewpoints.find((v) => v.id === id);
+    if (!vp) return;
+    setSectionEnabled(vp.section.enabled);
+    setSectionPlanes(structuredClone(vp.section.planes));
+    setHiddenTypes(new Set(vp.hiddenTypes));
+    setHiddenStoreys(new Set(vp.hiddenStoreys));
+    setModels((prev) =>
+      prev.map((m) => ({ ...m, visible: !vp.hiddenModels.includes(m.fileName) }))
+    );
+    issueCameraCommand({ type: 'viewpoint', position: vp.camera.position, target: vp.camera.target });
+  };
+
+  const renameViewpoint = (id: string, name: string) => {
+    setViewpoints((prev) => prev.map((v) => (v.id === id ? { ...v, name } : v)));
+    const vp = viewpoints.find((v) => v.id === id);
+    if (vp) void putViewpoints([{ ...vp, name }]);
+  };
+
+  const removeViewpoint = (id: string) => {
+    setViewpoints((prev) => prev.filter((v) => v.id !== id));
+    void deleteViewpoint(id);
+  };
+
+  const exportViewpoints = () => {
+    const json = JSON.stringify({ app: 'BIMScope Viewer', version: 1, viewpoints }, null, 2);
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'bimscope-viewpoints.json';
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const importViewpoints = async (file: File) => {
+    try {
+      const imported = parseViewpointsJson(await file.text());
+      if (imported.length === 0) return;
+      setViewpoints((prev) => [...prev, ...imported]);
+      void putViewpoints(imported);
+    } catch {
+      setErrorMsg(t.error.openIfcFailed + ' ' + file.name);
+    }
+  };
+
   const showAllTypes = () => setHiddenTypes(new Set());
   const hideAllTypes = () => {
     const next = new Set<string>();
@@ -897,6 +971,14 @@ export default function App() {
             {t.nav.clash}
           </button>
           <button
+            onClick={() => openInspectorTab('views')}
+            className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
+              inspectorOpen && activeTab === 'views' ? 'text-sky-400' : ''
+            }`}
+          >
+            {t.nav.views}
+          </button>
+          <button
             onClick={() => openInspectorTab('measure')}
             className={`hover:text-white transition-colors whitespace-nowrap shrink-0 ${
               inspectorOpen && activeTab === 'measure' ? 'text-sky-400' : ''
@@ -963,6 +1045,13 @@ export default function App() {
           onToggleColorOverrideAll={() => setColorOverrideAll((v) => !v)}
           onChangeCategoryColor={changeCategoryColor}
           onCommitCategoryColors={commitCategoryColors}
+          viewpoints={viewpoints}
+          onSaveViewpoint={saveViewpoint}
+          onRestoreViewpoint={restoreViewpoint}
+          onRenameViewpoint={renameViewpoint}
+          onDeleteViewpoint={removeViewpoint}
+          onExportViewpoints={exportViewpoints}
+          onImportViewpoints={importViewpoints}
           onResetCategoryColors={resetCategoryColors}
           onShowAllTypes={showAllTypes}
           onHideAllTypes={hideAllTypes}
@@ -1033,6 +1122,7 @@ export default function App() {
             activeClashId={activeClashId}
             isolateClashes={isolateClashes}
             cameraCommand={cameraCommand}
+            cameraStateGetterRef={cameraStateGetterRef}
             measurements={measurements}
             onSelectElement={handleSelectElement}
             onAddMeasurement={handleAddMeasurement}
