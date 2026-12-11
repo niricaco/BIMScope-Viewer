@@ -19,6 +19,67 @@ import { buildBatchesForPlacements, PendingPlacement } from './ifcParser';
 
 const _clashDummyMaterial = new THREE.MeshBasicMaterial();
 
+// Average colour (linear) of a texture, cached per texture. Null if unreadable.
+const _texAvgCache = new Map<string, THREE.Color | null>();
+function textureAverageColor(tex: THREE.Texture): THREE.Color | null {
+  const cached = _texAvgCache.get(tex.uuid);
+  if (cached !== undefined) return cached;
+  let result: THREE.Color | null = null;
+  try {
+    const img = tex.image as CanvasImageSource | undefined;
+    if (img && typeof document !== 'undefined') {
+      const c = document.createElement('canvas');
+      c.width = 1;
+      c.height = 1;
+      const ctx = c.getContext('2d', { willReadFrequently: true });
+      if (ctx) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(img, 0, 0, 1, 1);
+        const d = ctx.getImageData(0, 0, 1, 1).data;
+        // Pixel is sRGB; three colours are stored linear
+        result = new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace);
+      }
+    }
+  } catch {
+    result = null;
+  }
+  _texAvgCache.set(tex.uuid, result);
+  return result;
+}
+
+// Average vertex colour (COLOR_0) of a geometry, or null if absent.
+function vertexAverageColor(geom: THREE.BufferGeometry): THREE.Color | null {
+  const col = geom.getAttribute('color');
+  if (!col || col.count === 0) return null;
+  const step = Math.max(1, Math.floor(col.count / 2000));
+  let r = 0, g = 0, b = 0, n = 0;
+  for (let i = 0; i < col.count; i += step) {
+    r += col.getX(i);
+    g += col.getY(i);
+    b += col.getZ(i);
+    n++;
+  }
+  return new THREE.Color(r / n, g / n, b / n);
+}
+
+// For multi-material meshes pick the material covering the most indices.
+function dominantMaterial(m: THREE.Mesh): THREE.Material | undefined {
+  if (!Array.isArray(m.material)) return m.material;
+  const mats = m.material;
+  const groups = m.geometry.groups;
+  if (!groups || groups.length === 0) return mats[0];
+  const counts = new Map<number, number>();
+  for (const gr of groups) {
+    counts.set(gr.materialIndex ?? 0, (counts.get(gr.materialIndex ?? 0) ?? 0) + gr.count);
+  }
+  let best = 0, bestCount = -1;
+  for (const [k, v] of counts) {
+    if (v > bestCount && mats[k]) { best = k; bestCount = v; }
+  }
+  return mats[best] ?? mats[0];
+}
+
 function sanitizeGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | null {
   const pos = source.getAttribute('position');
   if (!pos || pos.count === 0) return null;
@@ -265,7 +326,7 @@ export async function parseMeshFile(
     let isTransparent = false;
     let hasMatColor = false;
 
-    const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+    const mat = dominantMaterial(m);
     if (mat) {
       const matWithColor = mat as unknown as { color?: THREE.Color; opacity?: number; transparent?: boolean };
       if (matWithColor.color && typeof matWithColor.color.r === 'number') {
@@ -275,11 +336,33 @@ export async function parseMeshFile(
         // Neutral white/grey material colours count as "uncoloured" (same rule as IFC)
         hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
       }
+      // Texture-driven colour: use the texture's average, multiplied with the material colour
+      const map = (mat as THREE.MeshStandardMaterial).map;
+      if (!hasMatColor && map) {
+        const avg = textureAverageColor(map);
+        if (avg) {
+          r *= avg.r;
+          g *= avg.g;
+          b *= avg.b;
+          hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
+        }
+      }
       if (typeof matWithColor.opacity === 'number') {
         a = matWithColor.opacity;
       }
       if (matWithColor.transparent && a < 1.0) {
         isTransparent = true;
+      }
+    }
+
+    // Vertex colours (COLOR_0) win when the material itself carries no colour
+    if (!hasMatColor) {
+      const vc = vertexAverageColor(m.geometry);
+      if (vc) {
+        r = vc.r;
+        g = vc.g;
+        b = vc.b;
+        hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
       }
     }
 
