@@ -1886,9 +1886,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             const tris = idx
               ? Math.floor(idx.count / 3)
               : Math.floor((posAttr?.count ?? 0) / 3);
-            if (processedTris + tris > maxEdgeTris || totalFloats > maxEdgeFloats) {
+            if (totalFloats > maxEdgeFloats) {
               limited = true;
               break outer;
+            }
+            // A single over-budget mesh is skipped; smaller elements after it are still processed
+            if (processedTris + tris > maxEdgeTris) {
+              limited = true;
+              continue;
             }
             processedTris += tris;
 
