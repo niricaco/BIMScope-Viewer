@@ -104,8 +104,10 @@ export default function App() {
   const [showEdges, setShowEdges] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
   const [colorByCategory, setColorByCategory] = useState(false);
-  const [colorOverrideAll, setColorOverrideAll] = useState(false);
+  const [colorOverrideAll, setColorOverrideAll] = useState(true);
   const [categoryColors, setCategoryColors] = useState<CategoryColorMap>({});
+  const categoryColorsRef = useRef<CategoryColorMap>({});
+  categoryColorsRef.current = categoryColors;
   const [sectionEnabled, setSectionEnabled] = useState(false);
   const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
     y: { enabled: true, position: 4.2, flip: false },
@@ -588,6 +590,7 @@ export default function App() {
         workspaceModeRef.current = 'empty';
         setWorkspaceMode('empty');
         void clearSavedWorkspaceModels();
+        setCategoryColors({});
       }
       return next;
     });
@@ -637,7 +640,7 @@ export default function App() {
     for (const m of models) {
       for (const t of m.types) allTypes.add(t);
     }
-    if (additive) {
+    if (additive && hiddenTypes.size > 0) {
       // Ctrl/Cmd+click: add this layer to the currently isolated (visible) set.
       setHiddenTypes((prev) => {
         const next = new Set(prev);
@@ -673,18 +676,24 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedFilesKey]);
 
+  const persistCategoryColors = (colors: CategoryColorMap) => {
+    for (const m of models) {
+      const own: CategoryColorMap = {};
+      for (const t of m.types) if (colors[t]) own[t] = colors[t];
+      saveCategoryColors([m.fileName], own);
+    }
+  };
+
   const changeCategoryColor = (ifcType: string, hex: string) => {
-    setCategoryColors((prev) => {
-      const next = { ...prev, [ifcType]: hex };
-      saveCategoryColors(loadedFileNames, next);
-      return next;
-    });
+    setCategoryColors((prev) => ({ ...prev, [ifcType]: hex }));
     setColorByCategory(true);
   };
 
+  const commitCategoryColors = () => persistCategoryColors(categoryColorsRef.current);
+
   const resetCategoryColors = () => {
     setCategoryColors({});
-    saveCategoryColors(loadedFileNames, {});
+    persistCategoryColors({});
   };
 
   const showAllTypes = () => setHiddenTypes(new Set());
@@ -953,6 +962,7 @@ export default function App() {
           onToggleColorByCategory={() => setColorByCategory((v) => !v)}
           onToggleColorOverrideAll={() => setColorOverrideAll((v) => !v)}
           onChangeCategoryColor={changeCategoryColor}
+          onCommitCategoryColors={commitCategoryColors}
           onResetCategoryColors={resetCategoryColors}
           onShowAllTypes={showAllTypes}
           onHideAllTypes={hideAllTypes}

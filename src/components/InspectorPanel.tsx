@@ -64,6 +64,7 @@ interface InspectorPanelProps {
   onToggleColorOverrideAll: () => void;
   onChangeCategoryColor: (ifcType: string, hex: string) => void;
   onResetCategoryColors: () => void;
+  onCommitCategoryColors: () => void;
   onShowAllTypes: () => void;
   onHideAllTypes: () => void;
   onToggleStoreyVisibility: (storeyName: string) => void;
@@ -115,6 +116,46 @@ function decodeFilterValue(val: string): ClashTargetFilter {
   return { kind: 'all' };
 }
 
+
+/** Colour swatch that throttles live updates to one per animation frame; persists on commit. */
+const ThrottledColorInput: React.FC<{
+  value: string;
+  title: string;
+  onLive: (hex: string) => void;
+  onCommit: () => void;
+}> = ({ value, title, onLive, onCommit }) => {
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const rafRef = React.useRef<number | null>(null);
+  const pendingRef = React.useRef<string>(value);
+  return (
+    <input
+      type="color"
+      title={title}
+      value={draft ?? value}
+      onChange={(e) => {
+        pendingRef.current = e.target.value;
+        setDraft(e.target.value);
+        if (rafRef.current === null) {
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            onLive(pendingRef.current);
+          });
+        }
+      }}
+      onBlur={() => {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        if (draft !== null) onLive(pendingRef.current);
+        setDraft(null);
+        setTimeout(onCommit, 0);
+      }}
+      className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+    />
+  );
+};
+
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
   const {
@@ -146,6 +187,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleColorOverrideAll,
     onChangeCategoryColor,
     onResetCategoryColors,
+    onCommitCategoryColors,
     onShowAllTypes,
     onHideAllTypes,
     onToggleStoreyVisibility,
@@ -500,12 +542,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </button>
                       <div className="flex items-center gap-1.5 shrink-0">
-                        <input
-                          type="color"
+                        <ThrottledColorInput
                           title={t.inspector.layerColor}
                           value={categoryColors[layer.ifcType] ?? defaultCategoryHex(layer.ifcType)}
-                          onChange={(e) => onChangeCategoryColor(layer.ifcType, e.target.value)}
-                          className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+                          onLive={(hex) => onChangeCategoryColor(layer.ifcType, hex)}
+                          onCommit={onCommitCategoryColors}
                         />
                         <span className="text-[11px] font-mono tabular-nums text-slate-400">
                           {layer.count}
