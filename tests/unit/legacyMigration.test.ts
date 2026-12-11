@@ -18,7 +18,8 @@ describe('migrateLocalStorage (BIMScope → Kubiro)', () => {
     const s = fakeStorage({ bimscope_lang: 'hu', bimscope_show_edges_v2: '0', other: 'x' });
     migrateLocalStorage(s);
     expect(s.getItem('kubiro_lang')).toBe('hu');
-    expect(s.getItem('kubiro_show_edges_v2')).toBe('0');
+    // edge settings are dropped, not copied (see edgesSetting.test.ts)
+    expect(s.getItem('kubiro_show_edges_v2')).toBeNull();
     expect(s.getItem('bimscope_lang')).toBeNull();
     expect(s.getItem('other')).toBe('x');
   });

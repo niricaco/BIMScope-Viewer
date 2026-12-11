@@ -12,6 +12,7 @@ import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
 import { buildLabel } from './buildInfo';
+import { readEdgesSetting, writeEdgesSetting } from './utils/edgesSetting';
 import { InspectorPanel, SIDEBAR_DEFAULT_WIDTH, clampSidebarWidth } from './components/InspectorPanel';
 import { emptyGroupConfig, parseGroupConfig, serializeGroupConfig, type ClashGroupConfig } from './utils/clashGroups';
 import { PropertiesPanel } from './components/PropertiesPanel';
@@ -125,19 +126,9 @@ export default function App() {
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
   const [showGrid, setShowGrid] = useState(true);
   const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
-  const [showEdges, setShowEdges] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('kubiro_show_edges_v2') !== '0';
-    } catch {
-      return true;
-    }
-  });
+  const [showEdges, setShowEdges] = useState<boolean>(() => readEdgesSetting());
   useEffect(() => {
-    try {
-      localStorage.setItem('kubiro_show_edges_v2', showEdges ? '1' : '0');
-    } catch {
-      // ignore storage restrictions
-    }
+    writeEdgesSetting(showEdges);
   }, [showEdges]);
   const [xrayMode, setXrayMode] = useState(false);
   const [colorByCategory, setColorByCategory] = useState(true);

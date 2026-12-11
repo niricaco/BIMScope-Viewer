@@ -15,7 +15,12 @@ export function migrateLocalStorage(storage: Storage | undefined = globalThis.lo
       const k = storage.key(i);
       if (k && k.startsWith(LEGACY_PREFIX)) legacyKeys.push(k);
     }
+    // Edge settings are never carried over: old saved "off" values must not hide edges after the rename.
     for (const k of legacyKeys) {
+      if (k.startsWith(LEGACY_PREFIX + 'show_edges')) {
+        storage.removeItem(k);
+        continue;
+      }
       const next = PREFIX + k.slice(LEGACY_PREFIX.length);
       if (storage.getItem(next) === null) {
         const v = storage.getItem(k);

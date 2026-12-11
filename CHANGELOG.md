@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.6.6] - 2026-12-11
+
+- **Edges start on after a reload (tests).** Unit tests cover the Edges default, the new key, and that the migration no longer turns Edges off.
+- **Edges start on after a reload.** The Edges setting is stored under a new key, and old saved values from the BIMScope era are removed instead of copied, so a previous "off" no longer hides edges.
+
 ## [1.6.5] - 2026-12-11
 
 - **Measurement line colour.** The inverse measurement line is no longer dimmed by tone mapping, so it stays pure white-inverse on dark backgrounds.
