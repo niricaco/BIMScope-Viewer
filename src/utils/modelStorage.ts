@@ -49,7 +49,13 @@ export function openWorkspaceDb(): Promise<IDBDatabase> {
         db.createObjectStore(VIEWPOINT_STORE_NAME, { keyPath: 'id' });
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onblocked = () => reject(new Error('IndexedDB upgrade blocked by another open tab'));
+    req.onsuccess = () => {
+      const db = req.result;
+      // Let a newer app version (other tab / updated PWA) upgrade the database.
+      db.onversionchange = () => db.close();
+      resolve(db);
+    };
     req.onerror = () => reject(req.error || new Error('Failed to open IndexedDB'));
   });
 }

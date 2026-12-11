@@ -97,6 +97,7 @@ export const en = {
     renameViewpoint: 'Rename',
     deleteViewpoint: 'Delete',
     defaultViewpointName: 'View',
+    viewpointMissingFiles: 'Saved with models that are not currently loaded',
     hideAll: 'Hide all',
     noLayers: 'No layers available.',
     storeys: 'Storeys',

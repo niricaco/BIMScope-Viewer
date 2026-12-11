@@ -97,6 +97,7 @@ export const hu = {
     renameViewpoint: 'Átnevezés',
     deleteViewpoint: 'Törlés',
     defaultViewpointName: 'Nézet',
+    viewpointMissingFiles: 'Olyan modellekkel mentve, amelyek most nincsenek betöltve',
     hideAll: 'Mind rejt',
     noLayers: 'Nincs megjeleníthető réteg.',
     storeys: 'Szintek',

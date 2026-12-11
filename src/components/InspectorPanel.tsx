@@ -720,7 +720,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     ) : (
                       <button
                         onClick={() => onRestoreViewpoint(vp.id)}
-                        className="min-w-0 flex-1 text-left text-xs text-slate-200 hover:text-white truncate"
+                        title={
+                          vp.modelFiles?.some((f) => !models.some((m) => m.fileName === f))
+                            ? t.inspector.viewpointMissingFiles
+                            : undefined
+                        }
+                        className={`min-w-0 flex-1 text-left text-xs hover:text-white truncate ${
+                          vp.modelFiles?.some((f) => !models.some((m) => m.fileName === f))
+                            ? 'text-slate-500 italic'
+                            : 'text-slate-200'
+                        }`}
                       >
                         {vp.name}
                       </button>

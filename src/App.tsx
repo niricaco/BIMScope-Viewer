@@ -720,6 +720,7 @@ export default function App() {
       hiddenTypes: Array.from(hiddenTypes),
       hiddenStoreys: Array.from(hiddenStoreys),
       hiddenModels: models.filter((m) => !m.visible).map((m) => m.fileName),
+      modelFiles: models.map((m) => m.fileName),
     };
     setViewpoints((prev) => [...prev, vp]);
     void putViewpoints([vp]);

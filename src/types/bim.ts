@@ -136,4 +136,6 @@ export interface SavedViewpoint {
   hiddenStoreys: string[];
   /** File names of models that were hidden (ids change between sessions). */
   hiddenModels: string[];
+  /** File names of all models loaded when the viewpoint was saved. */
+  modelFiles?: string[];
 }

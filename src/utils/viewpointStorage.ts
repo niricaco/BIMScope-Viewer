@@ -1,5 +1,5 @@
 import { openWorkspaceDb, VIEWPOINT_STORE_NAME } from './modelStorage';
-import type { SavedViewpoint } from '../types/bim';
+import type { SavedViewpoint, SectionPlanesState } from '../types/bim';
 
 function tx<T>(mode: IDBTransactionMode, run: (store: IDBObjectStore) => IDBRequest<T> | void): Promise<T | undefined> {
   return openWorkspaceDb().then(
@@ -48,25 +48,43 @@ export async function deleteViewpoint(id: string): Promise<void> {
   }
 }
 
-/** Validate and normalise an imported viewpoints JSON file. */
+const AXES = ['x', 'y', 'z'] as const;
+
+function normaliseSection(raw: unknown): SavedViewpoint['section'] | null {
+  const sec = raw as { enabled?: unknown; planes?: Record<string, { enabled?: unknown; position?: unknown; flip?: unknown }> } | null;
+  if (!sec || typeof sec !== 'object' || typeof sec.enabled !== 'boolean' || !sec.planes) return null;
+  const planes = {} as SectionPlanesState;
+  for (const axis of AXES) {
+    const p = sec.planes[axis];
+    if (!p || typeof p.position !== 'number' || !Number.isFinite(p.position)) return null;
+    planes[axis] = { enabled: p.enabled === true, position: p.position, flip: p.flip === true };
+  }
+  return { enabled: sec.enabled, planes };
+}
+
+/** Validate and normalise an imported viewpoints JSON file; invalid entries are skipped. */
 export function parseViewpointsJson(text: string): SavedViewpoint[] {
   const data = JSON.parse(text) as { app?: string; viewpoints?: unknown };
   const list = Array.isArray(data.viewpoints) ? data.viewpoints : [];
   const out: SavedViewpoint[] = [];
   const isVec3 = (v: unknown): v is [number, number, number] =>
     Array.isArray(v) && v.length === 3 && v.every((n) => typeof n === 'number' && Number.isFinite(n));
+  const strings = (v: unknown): string[] => (Array.isArray(v) ? v.map(String) : []);
   for (const raw of list as Partial<SavedViewpoint>[]) {
     if (!raw || typeof raw.name !== 'string' || !raw.camera) continue;
-    if (!isVec3(raw.camera.position) || !isVec3(raw.camera.target) || !raw.section) continue;
+    if (!isVec3(raw.camera.position) || !isVec3(raw.camera.target)) continue;
+    const section = normaliseSection(raw.section);
+    if (!section) continue;
     out.push({
       id: `vp_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       name: raw.name.slice(0, 80),
       createdAt: Date.now() + out.length,
       camera: { position: raw.camera.position, target: raw.camera.target },
-      section: raw.section,
-      hiddenTypes: Array.isArray(raw.hiddenTypes) ? raw.hiddenTypes.map(String) : [],
-      hiddenStoreys: Array.isArray(raw.hiddenStoreys) ? raw.hiddenStoreys.map(String) : [],
-      hiddenModels: Array.isArray(raw.hiddenModels) ? raw.hiddenModels.map(String) : [],
+      section,
+      hiddenTypes: strings(raw.hiddenTypes),
+      hiddenStoreys: strings(raw.hiddenStoreys),
+      hiddenModels: strings(raw.hiddenModels),
+      modelFiles: Array.isArray(raw.modelFiles) ? strings(raw.modelFiles) : undefined,
     });
   }
   return out;

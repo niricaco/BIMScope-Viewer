@@ -28,3 +28,4 @@
 - **IFC4X3**: verified loading of IFC4X3 files with the current `web-ifc` (schema detection and geometry streaming); added readable layer names for common infrastructure classes (road, bridge, railway, pavement, kerb, earthworks, piles…). Supported schemas: IFC2X3, IFC4, IFC4X3.
 - **Saved viewpoints**: save camera position/target, section planes and layer/storey/model visibility under a name; restore, rename, delete; stored in IndexedDB with the workspace; JSON export/import.
 - **Touch & tablet polish**: on-screen walk joystick with up/down buttons, floating measure toggle (tap to measure), larger toolbar hit targets on coarse pointers, no page scroll/double-tap zoom while navigating; header fits 768 px.
+- **Fix: saved viewpoints — imported JSON is validated (invalid section data skipped), database upgrade no longer blocked by an older open tab, and viewpoints saved with models that are not loaded are dimmed.**
