@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.8.2] - 2026-12-11
+
+- **Fresh builds on reload.** The service worker takes over at once, old caches are cleared, and page loads use the network first, so Ctrl+F5 and Ctrl+R show the newest version. The last copy is still kept for offline use.
+
 ## [1.8.1] - 2026-12-11
 
 ### Changed

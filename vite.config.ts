@@ -75,7 +75,23 @@ export default defineConfig(() => {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
           // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
           globIgnores: ['**/libredwg-web-*.wasm'],
+          // New builds take over at once and old caches are removed, so a reload always gets the latest version.
+          skipWaiting: true,
+          clientsClaim: true,
+          cleanupOutdatedCaches: true,
+          // Page loads go to the network first (the precached index.html would otherwise serve old builds).
+          // The last copy is kept for offline use.
+          navigateFallback: null,
           runtimeCaching: [
+            {
+              urlPattern: ({ request }) => request.mode === 'navigate',
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'pages',
+                networkTimeoutSeconds: 4,
+                expiration: { maxEntries: 10 },
+              },
+            },
             {
               urlPattern: /libredwg-web-.*\.wasm$/i,
               handler: 'CacheFirst',
