@@ -15,6 +15,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
+import { parseCadFile } from './engine/cadParser';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
@@ -260,6 +261,24 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+          } else if (lowerName.endsWith('.dwg') || lowerName.endsWith('.dxf')) {
+            setLoadingState({
+              title,
+              stage: t.loading.extractGeom,
+              percent: 20,
+            });
+            await waitForPaint();
+            const res = await parseCadFile(
+              buf,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang,
+              (p) => setLoadingState({ title, stage: t.loading.extractGeom, percent: p.percent })
+            );
+            model = res.model;
+            modelOffset = res.modelOffset;
           } else {
             setLoadingState({
               title,
@@ -485,7 +504,7 @@ export default function App() {
       if (!fileList || fileList.length === 0) return;
       const filesArray = Array.from(fileList);
 
-      const proprietaryExts = ['.nwd', '.nwc', '.rvt', '.dwg'];
+      const proprietaryExts = ['.nwd', '.nwc', '.rvt'];
       const hasProprietary = filesArray.some((f) =>
         proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext))
       );
@@ -500,7 +519,9 @@ export default function App() {
           lower.endsWith('.stl') ||
           lower.endsWith('.fbx') ||
           lower.endsWith('.3mf') ||
-          lower.endsWith('.dae')
+          lower.endsWith('.dae') ||
+          lower.endsWith('.dwg') ||
+          lower.endsWith('.dxf')
         );
       });
 
@@ -595,6 +616,13 @@ export default function App() {
         if (target.storageId) {
           void removeSavedWorkspaceModel(target.storageId);
         }
+        target.group.traverse((o) => {
+          if (o.userData.cadLayer !== undefined) {
+            const ls = o as THREE.LineSegments;
+            ls.geometry.dispose();
+            (ls.material as THREE.Material).dispose();
+          }
+        });
         for (const b of target.batches) {
           b.mesh.dispose();
           if (Array.isArray(b.mesh.material)) b.mesh.material.forEach((m) => m.dispose());
@@ -936,7 +964,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.nwd,.nwc,.rvt,.dwg"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {

@@ -1580,6 +1580,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       ref.edgeMat.clippingPlanes = nextActive;
     }
 
+    // 2D drawing layers (CAD line objects) follow the same section planes
+    for (const model of models) {
+      for (const child of model.group.children) {
+        if (child.userData.cadLayer === undefined) continue;
+        const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
+        const changed = (lm.clippingPlanes?.length ?? 0) !== nextActive.length;
+        lm.clippingPlanes = nextActive;
+        if (changed) lm.needsUpdate = true;
+      }
+    }
+
     ref.requestRender();
   }, [showGrid, sectionEnabled, sectionPlanes, models]);
 
@@ -1642,6 +1653,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (clipChanged || transChanged) {
           mat.needsUpdate = true;
         }
+      }
+
+      // CAD (.dwg/.dxf) layers are line objects: toggle them by layer name
+      for (const child of model.group.children) {
+        const cadLayer = child.userData.cadLayer as string | undefined;
+        if (cadLayer === undefined) continue;
+        child.visible = !hiddenTypes.has(cadLayer);
+        const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
+        const changed = (lm.clippingPlanes?.length ?? 0) !== ref.activeClipPlanes.length;
+        lm.clippingPlanes = ref.activeClipPlanes;
+        if (changed) lm.needsUpdate = true;
       }
 
       for (const el of model.elements.values()) {

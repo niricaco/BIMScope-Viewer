@@ -11,6 +11,7 @@ export default defineConfig(() => {
 
   return {
     base: basePath,
+    worker: { format: 'es' as const },
     plugins: [
       react(),
       tailwindcss(),
@@ -53,7 +54,14 @@ export default defineConfig(() => {
         workbox: {
           maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,wasm,woff,woff2}'],
+          // The 8 MB LibreDWG WASM (DWG/DXF import) is cached on first use instead of at install time.
+          globIgnores: ['**/libredwg-web-*.wasm'],
           runtimeCaching: [
+            {
+              urlPattern: /libredwg-web-.*\.wasm$/i,
+              handler: 'CacheFirst',
+              options: { cacheName: 'libredwg-wasm', expiration: { maxEntries: 2 } },
+            },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
               handler: 'CacheFirst',

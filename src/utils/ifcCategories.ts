@@ -52,6 +52,8 @@ const IFC_CATEGORY_MAP: Record<string, IfcCategoryMeta> = {
 export function getIfcCategoryLabel(ifcType: string, lang: 'en' | 'hu' = 'en'): string {
   const upper = ifcType.toUpperCase();
   const meta = IFC_CATEGORY_MAP[upper];
+  // Non-IFC layers (e.g. CAD drawing layers) keep their original name.
+  if (!meta && !upper.startsWith('IFC')) return ifcType;
   if (meta) {
     const label = lang === 'hu' ? meta.labelHu : meta.labelEn;
     return `${label} (${formatIfcPascal(upper)})`;

@@ -176,7 +176,7 @@ export const hu = {
     largeModel: 'Ez a nagyméretű modell memóriakímélő módban töltődött be és nem található a gyorsítótárban.',
     parseFailed: 'Hiba a fájl feldolgozásakor:',
     openIfcFailed: 'Nem sikerült megnyitni a fájlt:',
-    proprietaryFormat: 'Ez a zárt formátum nem nyitható meg helyben. Kérlek exportálj IFC-t a tervező szoftverből.',
+    proprietaryFormat: 'Ez a zárt formátum nem nyitható meg helyben. Kérlek exportálj IFC-t (vagy FBX-et) a tervező szoftverből.',
     gltfExternal: 'Ez a .gltf fájl külső fájlokra (.bin vagy textúrák) hivatkozik, amelyek önálló módban nem érhetők el. Kérlek használj önálló .glb fájlt helyette.',
   },
   loading: {

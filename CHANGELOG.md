@@ -35,3 +35,4 @@
 - **Edges**: rebuilt only when model visibility/layers change (not on opacity or tint), largest elements get edges first when the triangle cap is hit (lower cap on touch devices).
 - **Edges**: much higher limits (12M triangles / 24M floats on desktop), cap based on output memory too; a small notice appears when edges are limited on very large models.
 - **Edges**: merged in ~4M-float blocks (lower peak memory); the Edges button keeps a fixed width while building.
+- **DWG / DXF import**: `.dwg` and `.dxf` drawings open locally (LibreDWG WebAssembly in a Web Worker, GPL-3.0-or-later, see NOTICE). Lines, polylines (with arcs), arcs, circles, ellipses, splines, 3D faces and nested blocks are shown per CAD layer in the Layers panel (colours from the drawing, units from the header); text, hatches, dimensions and ACIS solids are not rendered yet.

@@ -16,7 +16,8 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 ## 3. File formats
 - [x] **Open mesh formats** next to IFC: glTF / GLB, OBJ, STL, FBX, 3MF, DAE (via Three.js loaders, local only).
 - [x] **IFC 4.3 (infrastructure)** loading check with `web-ifc` and sample files (roads, bridges, rail).
-- [x] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`, `.dwg`) suggesting an IFC export.
+- [x] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`) suggesting an IFC export.
+- [x] Open `.dwg` and `.dxf` drawings locally (LibreDWG WASM in a Web Worker): lines, polylines, arcs, circles, splines, blocks, layers.
 
 ## 4. Community feedback
 - [ ] Collect bug reports and feature requests via GitHub Issues.

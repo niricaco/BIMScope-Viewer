@@ -1,0 +1,167 @@
+import * as THREE from 'three';
+import { IfcElementRecord, IfcPropertyItem, LoadedIfcModel } from '../types/bim';
+import { MODEL_TINT_PALETTE } from '../utils/ifcCategories';
+import { Language } from '../i18n/LanguageContext';
+import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
+
+// Drawing units ($INSUNITS) -> metres
+const UNIT_TO_METRES: Record<number, number> = {
+  1: 0.0254,
+  2: 0.3048,
+  3: 1609.344,
+  4: 0.001,
+  5: 0.01,
+  6: 1,
+  7: 1000,
+  8: 2.54e-8,
+  9: 2.54e-5,
+  10: 0.9144,
+  14: 0.1,
+  15: 10,
+  16: 100,
+};
+
+export interface CadProgress {
+  percent: number;
+  stage: string;
+}
+
+/**
+ * Opens a .dwg / .dxf drawing in a Web Worker (LibreDWG WASM) and builds one line object per CAD layer.
+ * Each layer becomes an "element" so that the Layers panel, visibility, zoom extents and section planes work.
+ */
+export async function parseCadFile(
+  buffer: Uint8Array,
+  fileName: string,
+  modelIndex: number,
+  sharedOffset: THREE.Vector3 | null,
+  alignToSharedOrigin: boolean,
+  lang: Language = 'en',
+  onProgress?: (p: CadProgress) => void
+): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3 }> {
+  const ext = fileName.split('.').pop()?.toLowerCase() || '';
+  const copy = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
+
+  const result = await new Promise<Extract<CadWorkerResponse, { type: 'done' }>>((resolve, reject) => {
+    const worker = new Worker(new URL('./cadWorker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = (ev: MessageEvent<CadWorkerResponse>) => {
+      const msg = ev.data;
+      if (msg.type === 'progress') {
+        onProgress?.({ percent: msg.percent, stage: msg.stage });
+      } else if (msg.type === 'done') {
+        worker.terminate();
+        resolve(msg);
+      } else {
+        worker.terminate();
+        reject(new Error(msg.message));
+      }
+    };
+    worker.onerror = (e) => {
+      worker.terminate();
+      reject(new Error(e.message || 'CAD worker failed'));
+    };
+    const req: CadWorkerRequest = { buffer: copy, isDxf: ext === 'dxf' };
+    worker.postMessage(req, [copy]);
+  });
+
+  if (result.layers.length === 0) {
+    throw new Error(lang === 'hu' ? 'A rajz nem tartalmaz megjeleníthető vonalakat.' : 'The drawing contains no displayable lines.');
+  }
+
+  // Unit scale: $INSUNITS, or a size heuristic when the drawing is unitless
+  const raw = new THREE.Box3();
+  for (const l of result.layers) {
+    const p = l.positions;
+    for (let i = 0; i < p.length; i += 3) raw.expandByPoint(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
+  }
+  const rawSize = raw.getSize(new THREE.Vector3());
+  let unit = UNIT_TO_METRES[result.insUnits];
+  if (!unit) unit = Math.max(rawSize.x, rawSize.y, rawSize.z) > 2000 ? 0.001 : 1;
+
+  const scaledMin = raw.min.clone().multiplyScalar(unit);
+  const scaledMax = raw.max.clone().multiplyScalar(unit);
+  const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
+  const ownOffset = new THREE.Vector3(-center.x, -scaledMin.y, -center.z);
+  let appliedOffset = ownOffset;
+  if (alignToSharedOrigin && sharedOffset) {
+    const anchorAfterShared = ownOffset.clone().negate().add(sharedOffset);
+    if (anchorAfterShared.length() <= 2500) appliedOffset = sharedOffset.clone();
+  }
+
+  const modelId = `cad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const group = new THREE.Group();
+  group.name = fileName;
+  group.userData = { modelId, fileName };
+
+  const storeyName = lang === 'hu' ? '2D rajz' : '2D Drawing';
+  const elements = new Map<number, IfcElementRecord>();
+  const modelBox = new THREE.Box3();
+  let expressID = 1;
+  let totalSegments = 0;
+  const types: string[] = [];
+
+  for (const l of result.layers) {
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.BufferAttribute(l.positions, 3));
+    geom.setAttribute('color', new THREE.BufferAttribute(l.colors, 3));
+    geom.computeBoundingBox();
+    geom.computeBoundingSphere();
+    const mat = new THREE.LineBasicMaterial({ vertexColors: true });
+    const lines = new THREE.LineSegments(geom, mat);
+    lines.scale.setScalar(unit);
+    lines.position.copy(appliedOffset);
+    lines.userData = { cadLayer: l.name };
+    lines.raycast = () => {};
+    group.add(lines);
+
+    const box = geom.boundingBox!.clone();
+    box.min.multiplyScalar(unit).add(appliedOffset);
+    box.max.multiplyScalar(unit).add(appliedOffset);
+    modelBox.union(box);
+
+    const segs = l.positions.length / 6;
+    totalSegments += segs;
+    const id = expressID++;
+    const props: IfcPropertyItem[] = [
+      { name: lang === 'hu' ? 'Fájlnév' : 'File Name', value: fileName },
+      { name: lang === 'hu' ? 'Réteg' : 'Layer', value: l.name },
+      { name: lang === 'hu' ? 'Vonalszakaszok' : 'Line segments', value: String(segs) },
+    ];
+    elements.set(id, {
+      id: `${modelId}:${id}`,
+      modelId,
+      expressID: id,
+      ifcType: l.name,
+      name: l.name,
+      globalId: `cad_${id}`,
+      storeyId: null,
+      storeyName,
+      meshes: [],
+      renderInstances: [],
+      worldBox: box,
+      propertySets: [{ name: lang === 'hu' ? 'CAD réteg' : 'CAD layer', properties: props }],
+    });
+    types.push(l.name);
+  }
+
+  const model: LoadedIfcModel = {
+    id: modelId,
+    fileName,
+    fileSize: buffer.byteLength,
+    schema: ext.toUpperCase(),
+    visible: true,
+    opacity: 1,
+    tintColor: MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length],
+    useTintColor: false,
+    elementCount: elements.size,
+    triangleCount: totalSegments,
+    group,
+    worldBox: modelBox,
+    batches: [],
+    elements,
+    types,
+    storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
+    rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
+  };
+  return { model, modelOffset: appliedOffset };
+}

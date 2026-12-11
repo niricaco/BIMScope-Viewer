@@ -50,7 +50,7 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/BIMSco
 
 ## Főbb funkciók
 
-- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf` és `.dae` modellek megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt`, `.dwg` esetén exportálási javaslattal).
+- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae` modellek és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. Szöveg, sraffozás, méretvonal és ACIS testek egyelőre nem látszanak.
 - **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
 - **WASD & Orbit navigáció**:
   - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.
@@ -106,6 +106,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D Renderelés**: Three.js (PBR `RoomEnvironment`, Shadow Map, Clipping Plane, Raycasting)
 - **IFC / BIM motor**: `web-ifc` (WebAssembly STEP/IFC2X3/IFC4/IFC4X3 parser)
+- **DWG / DXF olvasás**: [LibreDWG](https://github.com/LibreDWG/libredwg) WebAssembly-re fordítva (GPL-3.0-or-later, `@mlightcad/libredwg-web` csomaggal)
 - **Asztali és Offline réteg**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 
 ---
