@@ -2064,6 +2064,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         blendEquation: THREE.AddEquation,
         blendSrc: THREE.OneMinusDstColorFactor,
         blendDst: THREE.ZeroFactor,
+        // Keep the exact white output: tone mapping would dim it on dark backgrounds.
+        toneMapped: false,
       });
       const line = new LineSegments2(geom, mat);
       line.renderOrder = order;

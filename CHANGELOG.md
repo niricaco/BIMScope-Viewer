@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.6.5] - 2026-12-11
+
+- **Measurement line colour.** The inverse measurement line is no longer dimmed by tone mapping, so it stays pure white-inverse on dark backgrounds.
+
 ## [1.6.4] - 2026-12-11
 
 - **Measurement lines use inverse colour.** Each pixel of the measurement line and its end crosses shows the inverse of what is behind it, so the line stays visible over any model colour.
