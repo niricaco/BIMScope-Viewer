@@ -19,6 +19,7 @@ export const en = {
     measure: 'Measure',
     edges: 'Edges',
     colorByCategory: 'Colours',
+    edgesLimited: 'Edges limited on this large model (small parts skipped)',
     xray: 'X-Ray',
     section: 'Section',
     grid: 'Grid',

@@ -32,3 +32,4 @@
 - **Edges**: CAD-style edge lines are built in time slices (no UI freeze, up to 2.5M triangles instead of 260k, so large models get edges everywhere), are rebuilt only when geometry/visibility changes, use a darker outline colour, and the on/off state is remembered (`bimscope_show_edges`, default on).
 - **Fix: edges are now near-black (#1a1a1a) and fully opaque, and surfaces use polygon offset so edges no longer z-fight or get hidden on coloured faces.**
 - **Edges**: rebuilt only when model visibility/layers change (not on opacity or tint), largest elements get edges first when the triangle cap is hit (lower cap on touch devices).
+- **Edges**: much higher limits (12M triangles / 24M floats on desktop), cap based on output memory too; a small notice appears when edges are limited on very large models.

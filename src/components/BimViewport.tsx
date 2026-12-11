@@ -209,6 +209,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [edgesLimited, setEdgesLimited] = useState(false);
   const [isCoarsePointer, setIsCoarsePointer] = useState(false);
   useEffect(() => {
     const mq = window.matchMedia('(pointer: coarse)');
@@ -1796,6 +1797,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     const build = async () => {
       if (!showEdges) {
+        setEdgesLimited(false);
         clearEdges();
         ref.requestRender();
         return;
@@ -1809,8 +1811,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
       // Lower cap on touch devices (memory); largest elements are processed first so the cap
       // drops only small details (bolts, fittings) instead of an arbitrary part of the model.
-      const maxEdgeTris = window.matchMedia('(pointer: coarse)').matches ? 600_000 : 2_500_000;
+      // The cap is on input triangles (CPU time, spread over time slices) and on output floats (memory).
+      // Edges are cheap compared to triangles (only sharp edges survive), so the desktop limit is high.
+      const coarse = window.matchMedia('(pointer: coarse)').matches;
+      const maxEdgeTris = coarse ? 1_500_000 : 12_000_000;
+      const maxEdgeFloats = coarse ? 6_000_000 : 24_000_000;
       let processedTris = 0;
+      let limited = false;
       const chunks: Float32Array[] = [];
       let totalFloats = 0;
       let sliceStart = performance.now();
@@ -1835,7 +1842,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             const tris = idx
               ? Math.floor(idx.count / 3)
               : Math.floor((posAttr?.count ?? 0) / 3);
-            if (processedTris + tris > maxEdgeTris) break outer;
+            if (processedTris + tris > maxEdgeTris || totalFloats > maxEdgeFloats) {
+              limited = true;
+              break outer;
+            }
             processedTris += tris;
 
             let localEdges = ref.edgeGeomCache.get(m.geometry);
@@ -1870,6 +1880,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       if (cancelled) return;
+      setEdgesLimited(limited);
 
       clearEdges();
       if (totalFloats > 0) {
@@ -1973,6 +1984,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       onContextMenu={(e) => e.preventDefault()}
     >
       <div ref={containerRef} className="w-full h-full touch-none select-none" />
+
+      {edgesLimited && showEdges && (
+        <div className="pointer-events-none absolute left-3 bottom-16 z-10 px-2 py-1 rounded-md bg-[#141922]/85 border border-white/10 text-[10px] text-slate-400">
+          {t.viewport.edgesLimited}
+        </div>
+      )}
 
       {isCoarsePointer && (
         <>

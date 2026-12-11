@@ -19,6 +19,7 @@ export const hu = {
     measure: 'Mérés',
     edges: 'Élek',
     colorByCategory: 'Színek',
+    edgesLimited: 'Élek korlátozva a nagy modellen (az apró részletek kimaradnak)',
     xray: 'Röntgen',
     section: 'Metszet',
     grid: 'Alaprács',
