@@ -29,16 +29,25 @@ function textureAverageColor(tex: THREE.Texture): THREE.Color | null {
     const img = tex.image as CanvasImageSource | undefined;
     if (img && typeof document !== 'undefined') {
       const c = document.createElement('canvas');
-      c.width = 1;
-      c.height = 1;
+      // 16×16 sample instead of 1×1: a single downscaled pixel is only accurate for small textures.
+      const SIZE = 16;
+      c.width = SIZE;
+      c.height = SIZE;
       const ctx = c.getContext('2d', { willReadFrequently: true });
       if (ctx) {
         ctx.imageSmoothingEnabled = true;
         ctx.imageSmoothingQuality = 'high';
-        ctx.drawImage(img, 0, 0, 1, 1);
-        const d = ctx.getImageData(0, 0, 1, 1).data;
-        // Pixel is sRGB; three colours are stored linear
-        result = new THREE.Color().setRGB(d[0] / 255, d[1] / 255, d[2] / 255, THREE.SRGBColorSpace);
+        ctx.drawImage(img, 0, 0, SIZE, SIZE);
+        const d = ctx.getImageData(0, 0, SIZE, SIZE).data;
+        let r = 0, g = 0, b = 0;
+        const n = SIZE * SIZE;
+        for (let i = 0; i < d.length; i += 4) {
+          r += d[i];
+          g += d[i + 1];
+          b += d[i + 2];
+        }
+        // Pixels are sRGB; three colours are stored linear
+        result = new THREE.Color().setRGB(r / n / 255, g / n / 255, b / n / 255, THREE.SRGBColorSpace);
       }
     }
   } catch {
