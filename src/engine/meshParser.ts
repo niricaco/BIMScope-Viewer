@@ -73,10 +73,13 @@ export async function parseMeshFile(
   modelIndex: number,
   sharedOffset: THREE.Vector3 | null,
   alignToSharedOrigin: boolean,
-  lang: Language = 'en'
+  lang: Language = 'en',
+  options?: { loaderExt?: string }
 ): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3 }> {
   const t = lang === 'hu' ? hu : en;
-  const ext = fileName.split('.').pop()?.toLowerCase() || '';
+  const sourceExt = fileName.split('.').pop()?.toLowerCase() || '';
+  // loaderExt lets converted formats (e.g. .skp -> GLB) reuse a loader
+  const ext = options?.loaderExt ?? sourceExt;
   const tintColor = MODEL_TINT_PALETTE[modelIndex % MODEL_TINT_PALETTE.length];
   const modelId = `mesh_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const group = new THREE.Group();
@@ -239,9 +242,11 @@ export async function parseMeshFile(
   const fallbackColor = new THREE.Color(0x94a3b8);
   const storeyName = lang === 'hu' ? '3D Modell' : '3D Model';
   const typeName =
-    ext.toUpperCase() === 'GLTF' || ext.toUpperCase() === 'GLB'
-      ? 'IfcMesh'
-      : `Ifc${ext.toUpperCase()}`;
+    sourceExt === 'skp'
+      ? 'SketchUp'
+      : ext.toUpperCase() === 'GLTF' || ext.toUpperCase() === 'GLB'
+        ? 'IfcMesh'
+        : `Ifc${ext.toUpperCase()}`;
 
   for (const m of rawMeshes) {
     const cleanGeom = sanitizeGeometry(m.geometry);
@@ -267,7 +272,8 @@ export async function parseMeshFile(
         r = matWithColor.color.r;
         g = matWithColor.color.g;
         b = matWithColor.color.b;
-        hasMatColor = true;
+        // Neutral white/grey material colours count as "uncoloured" (same rule as IFC)
+        hasMatColor = Math.max(r, g, b) - Math.min(r, g, b) > 0.1;
       }
       if (typeof matWithColor.opacity === 'number') {
         a = matWithColor.opacity;
@@ -286,7 +292,7 @@ export async function parseMeshFile(
     const elemBox = cleanGeom.boundingBox!.clone().applyMatrix4(finalMatrix);
     modelWorldBox.union(elemBox);
 
-    const elemName = m.name || `${ext.toUpperCase()} Mesh #${expressID}`;
+    const elemName = m.name || `${sourceExt.toUpperCase()} Mesh #${expressID}`;
     const globalId = `mesh_${Math.random().toString(36).slice(2, 10)}`;
 
     const clashMesh = new THREE.Mesh(cleanGeom, _clashDummyMaterial);
@@ -304,7 +310,7 @@ export async function parseMeshFile(
 
     const props: IfcPropertyItem[] = [
       { name: lang === 'hu' ? 'Fájlnév' : 'File Name', value: fileName },
-      { name: lang === 'hu' ? 'Formátum' : 'Format', value: ext.toUpperCase() },
+      { name: lang === 'hu' ? 'Formátum' : 'Format', value: sourceExt.toUpperCase() },
       { name: lang === 'hu' ? 'Háromszögek' : 'Triangles', value: String(tris) },
     ];
     if (isMillimeters) {
@@ -388,7 +394,7 @@ export async function parseMeshFile(
     id: modelId,
     fileName,
     fileSize: buffer.byteLength,
-    schema: ext.toUpperCase(),
+    schema: sourceExt.toUpperCase(),
     visible: true,
     opacity: 1,
     tintColor,

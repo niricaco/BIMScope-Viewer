@@ -50,7 +50,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ## Features
 
-- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae` and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, hatches, dimensions and ACIS solids are not rendered yet.
+- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, hatches, dimensions and ACIS solids are not rendered yet.
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.
@@ -106,6 +106,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 - **Frontend**: React 19, TypeScript, Tailwind CSS v4, Lucide Icons
 - **3D rendering**: Three.js (PBR `RoomEnvironment`, shadow maps, clipping planes, raycasting)
 - **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 / IFC4X3 parser)
+- **SketchUp reading**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, reverse-engineered parser, runs locally)
 - **DWG / DXF reading**: [LibreDWG](https://github.com/LibreDWG/libredwg) compiled to WebAssembly (GPL-3.0-or-later, via `@mlightcad/libredwg-web`)
 - **Desktop & offline**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 

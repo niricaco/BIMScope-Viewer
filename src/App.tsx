@@ -16,6 +16,7 @@ import { ClashTargetFilter, runClashDetection } from './engine/clashDetection';
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
+import { skpToGlb } from './engine/skpConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
   ActiveTool,
@@ -279,6 +280,26 @@ export default function App() {
             );
             model = res.model;
             modelOffset = res.modelOffset;
+          } else if (lowerName.endsWith('.skp')) {
+            setLoadingState({
+              title,
+              stage: t.loading.extractGeom,
+              percent: 20,
+            });
+            await waitForPaint();
+            const glb = await skpToGlb(buf);
+            const res = await parseMeshFile(
+              glb,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang,
+              { loaderExt: 'glb' }
+            );
+            model = res.model;
+            model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
+            modelOffset = res.modelOffset;
           } else {
             setLoadingState({
               title,
@@ -520,6 +541,7 @@ export default function App() {
           lower.endsWith('.fbx') ||
           lower.endsWith('.3mf') ||
           lower.endsWith('.dae') ||
+          lower.endsWith('.skp') ||
           lower.endsWith('.dwg') ||
           lower.endsWith('.dxf')
         );
@@ -964,7 +986,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {
