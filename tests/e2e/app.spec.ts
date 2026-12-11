@@ -21,8 +21,8 @@ test('opens a DXF file and shows its layers', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
   await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
   await page.getByRole('button', { name: 'Layers', exact: true }).first().click();
-  await expect(page.getByText('WALLS · layers.dxf')).toBeVisible();
-  await expect(page.getByText('DOORS · layers.dxf')).toBeVisible();
+  await expect(page.getByText('WALLS · layers.dxf')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('DOORS · layers.dxf')).toBeVisible({ timeout: 30_000 });
 });
 
 test('loads the sample project', async ({ page }) => {

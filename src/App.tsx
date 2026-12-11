@@ -104,7 +104,7 @@ export default function App() {
       return SIDEBAR_DEFAULT_WIDTH;
     }
   });
-  const setSidebarWidth = useCallback((w: number) => {
+  const commitSidebarWidth = useCallback((w: number) => {
     setSidebarWidthState(w);
     try {
       localStorage.setItem('kubiro_sidebar_width', String(w));
@@ -1187,7 +1187,8 @@ export default function App() {
           onClearMeasurements={() => setMeasurements([])}
           onFocusMeasurement={handleFocusMeasurement}
           width={sidebarWidth}
-          onWidthChange={setSidebarWidth}
+          onWidthChange={setSidebarWidthState}
+          onWidthCommit={commitSidebarWidth}
         />
 
         {/* 3D Viewport Area */}
