@@ -174,6 +174,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       active: boolean;
       targetPos: THREE.Vector3;
       targetLook: THREE.Vector3;
+      keepOrientation: boolean;
     };
     walkYaw: number;
     walkPitch: number;
@@ -341,6 +342,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       active: false,
       targetPos: camera.position.clone(),
       targetLook: controls.target.clone(),
+      keepOrientation: false,
     };
 
     const euler = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
@@ -375,10 +377,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     function computeVisibleSceneBox(): THREE.Box3 {
       const s = stateRef.current;
       const box = new THREE.Box3();
+      const hasClashFilter = s.isolateClashes && s.clashes.length > 0;
       const hasLayerFilter = s.hiddenTypes.size > 0 || s.hiddenStoreys.size > 0;
+      const hasFilter = hasLayerFilter || hasClashFilter;
+
+      let clashRoleMap: Set<string> | null = null;
+      if (hasClashFilter) {
+        clashRoleMap = new Set<string>();
+        for (const c of s.clashes) {
+          clashRoleMap.add(`${c.modelAId}:${c.elementAExpressID}`);
+          clashRoleMap.add(`${c.modelBId}:${c.elementBExpressID}`);
+        }
+      }
+
       for (const m of s.models) {
         if (!m.visible) continue;
-        if (!hasLayerFilter && !m.worldBox.isEmpty()) {
+        if (!hasFilter && !m.worldBox.isEmpty()) {
           box.union(m.worldBox);
         } else {
           for (const el of m.elements.values()) {
@@ -388,6 +402,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               el.worldBox.isEmpty()
             ) {
               continue;
+            }
+            if (hasClashFilter) {
+              const hasRole = clashRoleMap?.has(el.id);
+              const isSelected = s.selectedElementId === el.id;
+              if (!hasRole && !isSelected) continue;
             }
             box.union(el.worldBox);
           }
@@ -564,6 +583,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       if (hasMoveKey && ref) {
         transition.active = false;
+        transition.keepOrientation = false;
         needsMore = true;
 
         const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 3.2 : 1.0;
@@ -637,10 +657,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         );
 
         if (s.navMode === 'walk' && ref) {
-          camera.lookAt(controls.target);
-          const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-          ref.walkYaw = e.y;
-          ref.walkPitch = e.x;
+          if (!transition.keepOrientation) {
+            camera.lookAt(controls.target);
+            const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
+            ref.walkYaw = e.y;
+            ref.walkPitch = e.x;
+          }
         }
 
         const eps = Math.max(0.03, transition.targetPos.distanceTo(transition.targetLook) * 0.002);
@@ -651,6 +673,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           camera.position.copy(transition.targetPos);
           controls.target.copy(transition.targetLook);
           transition.active = false;
+          transition.keepOrientation = false;
         }
         requestRender();
       }
@@ -684,11 +707,96 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const dist = Math.max(fitV, fitH) * 1.15;
         transition.targetLook.copy(center);
         transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+        transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'focus-point' && cmd.point) {
         center.set(...cmd.point);
         transition.targetLook.copy(center);
         transition.targetPos.copy(center).add(new THREE.Vector3(3.4, 2.3, 3.4));
+        transition.keepOrientation = false;
+        transition.active = true;
+      } else if (cmd.type === 'fit') {
+        const sceneBox = computeVisibleSceneBox();
+        sceneBox.getCenter(center);
+
+        // Compute camera direction vectors from current orientation
+        const camBack = new THREE.Vector3(0, 0, 1).applyQuaternion(camera.quaternion).normalize();
+        if (Math.abs(camBack.x) < 0.0001 && Math.abs(camBack.z) < 0.0001) {
+          camBack.z = camBack.y >= 0 ? 0.001 : -0.001;
+          camBack.normalize();
+        }
+        const camRight = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion).normalize();
+        const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).normalize();
+
+        const corners = [
+          new THREE.Vector3(sceneBox.min.x, sceneBox.min.y, sceneBox.min.z),
+          new THREE.Vector3(sceneBox.min.x, sceneBox.min.y, sceneBox.max.z),
+          new THREE.Vector3(sceneBox.min.x, sceneBox.max.y, sceneBox.min.z),
+          new THREE.Vector3(sceneBox.min.x, sceneBox.max.y, sceneBox.max.z),
+          new THREE.Vector3(sceneBox.max.x, sceneBox.min.y, sceneBox.min.z),
+          new THREE.Vector3(sceneBox.max.x, sceneBox.min.y, sceneBox.max.z),
+          new THREE.Vector3(sceneBox.max.x, sceneBox.max.y, sceneBox.min.z),
+          new THREE.Vector3(sceneBox.max.x, sceneBox.max.y, sceneBox.max.z),
+        ];
+
+        let fitDistance: number;
+        const persCam = camera as THREE.PerspectiveCamera;
+        if (persCam.isPerspectiveCamera) {
+          const fovRad = THREE.MathUtils.degToRad(persCam.fov || 50);
+          const aspect = Math.max(persCam.aspect || 1.0, 0.2);
+          const tanHalfFovY = Math.tan(fovRad / 2);
+          const tanHalfFovX = tanHalfFovY * aspect;
+
+          let maxRequiredDist = 0;
+          for (const corner of corners) {
+            const d = corner.clone().sub(center);
+            const x = Math.abs(d.dot(camRight));
+            const y = Math.abs(d.dot(camUp));
+            const z = d.dot(camBack);
+
+            // In camera view space, distance from camera to point along view axis is (D - z).
+            // For point to be inside view frustum:
+            // y / (D - z) <= tanHalfFovY  =>  D >= z + y / tanHalfFovY
+            // x / (D - z) <= tanHalfFovX  =>  D >= z + x / tanHalfFovX
+            const reqY = z + y / tanHalfFovY;
+            const reqX = z + x / tanHalfFovX;
+            const req = Math.max(reqY, reqX);
+            if (req > maxRequiredDist) {
+              maxRequiredDist = req;
+            }
+          }
+
+          // 8% margin padding so visible elements fit nicely like AutoCAD/Revit
+          fitDistance = Math.max(maxRequiredDist * 1.08, 1.5);
+        } else {
+          const orthoCam = camera as unknown as THREE.OrthographicCamera;
+          const viewWidth = Math.abs(orthoCam.right - orthoCam.left);
+          const viewHeight = Math.abs(orthoCam.top - orthoCam.bottom);
+
+          let maxHalfX = 0;
+          let maxHalfY = 0;
+          let maxZ = 0;
+          for (const corner of corners) {
+            const d = corner.clone().sub(center);
+            const x = Math.abs(d.dot(camRight));
+            const y = Math.abs(d.dot(camUp));
+            const z = d.dot(camBack);
+            if (x > maxHalfX) maxHalfX = x;
+            if (y > maxHalfY) maxHalfY = y;
+            if (z > maxZ) maxZ = z;
+          }
+
+          const zoomX = (viewWidth / 2) / (Math.max(maxHalfX, 0.1) * 1.08);
+          const zoomY = (viewHeight / 2) / (Math.max(maxHalfY, 0.1) * 1.08);
+          orthoCam.zoom = Math.min(zoomX, zoomY);
+          orthoCam.updateProjectionMatrix();
+
+          fitDistance = Math.max(maxZ + 50, 100);
+        }
+
+        transition.targetLook.copy(center);
+        transition.targetPos.copy(center).addScaledVector(camBack, fitDistance);
+        transition.keepOrientation = true;
         transition.active = true;
       } else {
         const sceneBox = computeVisibleSceneBox();
@@ -701,6 +809,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const dist = Math.max(fitV, fitH) * 1.06;
 
         transition.targetLook.copy(center);
+        transition.keepOrientation = false;
         switch (cmd.type) {
           case 'top':
             transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
@@ -712,7 +821,6 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             transition.targetPos.set(center.x + dist * 1.02, center.y + size.y * 0.12, center.z);
             break;
           case 'iso':
-          case 'fit':
           default: {
             const k = dist / Math.sqrt(0.75 * 0.75 + 0.52 * 0.52 + 0.75 * 0.75);
             transition.targetPos.set(
@@ -766,6 +874,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     });
     controls.addEventListener('start', () => {
       transition.active = false;
+      transition.keepOrientation = false;
     });
 
     const isTextInputFocused = () => {

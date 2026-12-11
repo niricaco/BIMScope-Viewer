@@ -12,4 +12,5 @@
 - **Internationalization (i18n)**: English and Hungarian UI dictionaries with top bar language switcher (`bimscope_lang`), locale auto-detection, and dynamic `<html lang>` setting.
 - **Fix: language switch now updates all panels instantly; remaining UI texts translated.**
 - **Fix: mesh formats (glTF/GLB, OBJ, STL, FBX, 3MF, DAE) now support selection, measurement, section planes, opacity, and removal via BatchedMesh conversion; added auto mm scaling and external glTF resolution warning.**
+- **Fix: Zoom Extents (double middle-click, two-finger double-tap, Fit button, 'F' key) now preserves current view direction, orientation, projection, and navigation mode while tightly framing visible elements.**
 - **Cross-platform distribution**: offline PWA + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) and Linux (`.AppImage` & `.deb`) packages.
