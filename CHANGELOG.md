@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.6.4] - 2026-12-11
+
+- **Measurement lines use inverse colour.** Each pixel of the measurement line and its end crosses shows the inverse of what is behind it, so the line stays visible over any model colour.
+
 ## [1.6.3] - 2026-12-11
 
 - **Roadmap wording.** The public roadmap names the optional paid tier "Kubiro Cloud edition".

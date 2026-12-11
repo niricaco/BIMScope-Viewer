@@ -2052,18 +2052,23 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       });
     }
 
-    // Contrast: every line is drawn as a dark outline with a bright core on top, so it stays readable
-    // on dark and light backgrounds and on both light and dark model colours. Always drawn over the model.
-    const lineMat = (color: number, width: number) =>
-      new LineMaterial({ color, linewidth: width, depthTest: false, transparent: true });
-    const addContrastLine = (parent: THREE.Object3D, geom: LineSegmentsGeometry, order: number, core: number, coreWidth: number) => {
-      const outline = new LineSegments2(geom, lineMat(0x020617, coreWidth + 2.5));
-      outline.renderOrder = order;
-      outline.raycast = () => {};
-      const coreLine = new LineSegments2(geom, lineMat(core, coreWidth));
-      coreLine.renderOrder = order + 1;
-      coreLine.raycast = () => {};
-      parent.add(outline, coreLine);
+    // Inverse contrast: each pixel shows the inverse of the colour already on screen (output = 1 - background),
+    // so the line stays visible over any model colour and any background. Drawn over the model, no depth test.
+    const addInverseLine = (parent: THREE.Object3D, geom: LineSegmentsGeometry, order: number, width: number) => {
+      const mat = new LineMaterial({
+        color: 0xffffff,
+        linewidth: width,
+        depthTest: false,
+        transparent: true,
+        blending: THREE.CustomBlending,
+        blendEquation: THREE.AddEquation,
+        blendSrc: THREE.OneMinusDstColorFactor,
+        blendDst: THREE.ZeroFactor,
+      });
+      const line = new LineSegments2(geom, mat);
+      line.renderOrder = order;
+      line.raycast = () => {};
+      parent.add(line);
     };
 
     for (const m of measurements) {
@@ -2071,7 +2076,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const v2 = new THREE.Vector3(...m.p2);
 
       const measureLine = new LineSegmentsGeometry().setPositions([v1.x, v1.y, v1.z, v2.x, v2.y, v2.z]);
-      addContrastLine(ref.measureGroup, measureLine, 980, 0x67e8f9, 2.5);
+      addInverseLine(ref.measureGroup, measureLine, 980, 3);
 
       // CAD-style endpoint cross: small, fixed screen size (see updateMeasureMarkers), always on top.
       const crossGeom = new LineSegmentsGeometry().setPositions([-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0]);
@@ -2079,7 +2084,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const cross = new THREE.Group();
         cross.position.copy(pt);
         cross.userData.screenPx = 7;
-        addContrastLine(cross, crossGeom, 982, 0xfacc15, 2);
+        addInverseLine(cross, crossGeom, 982, 3);
         ref.measureGroup.add(cross);
       }
     }
