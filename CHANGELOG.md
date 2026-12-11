@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.7.1] - 2026-12-11
+
+### Fixed
+- Edges no longer switch themselves off (and stay off, persisted) when a large model set is loaded or restored after a reload. The old auto-disable for models above 2500 elements / 220k triangles is removed; the edge build is already time-sliced and capped.
+- Added an end-to-end test that reloads with a large restored model and expects Edges to stay on.
+
 ## [1.7.0] - 2026-12-11
 
 - **Measurement lines adapt to what is behind them.** The measurement overlay is drawn in its own pass that looks at the finished picture: where the inverse colour contrasts well it is used, over mid-grey (where the inverse would vanish) the line switches to black or white, and every line gets a thin outline in the opposite tone. Crosses use the same rule. The extra pass only runs while a measurement or a pending first point exists.

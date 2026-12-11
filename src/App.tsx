@@ -463,9 +463,7 @@ export default function App() {
           totalTris += m.triangleCount;
           if (!m.worldBox.isEmpty()) combinedBox.union(m.worldBox);
         }
-        if (totalElems > 2500 || totalTris > 220_000) {
-          setShowEdges(false);
-        }
+        // Edges stay as the user left them, even on big models: the build is time-sliced and capped.
         if (!combinedBox.isEmpty()) {
           const sz = new THREE.Vector3();
           combinedBox.getSize(sz);

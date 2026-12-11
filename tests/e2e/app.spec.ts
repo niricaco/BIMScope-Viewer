@@ -41,6 +41,26 @@ test('edges can be switched off and on', async ({ page }) => {
   await expect(edges).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('edges stay on after a big model is restored from storage (reload)', async ({ page }) => {
+  // 2600 objects: above the old "auto-disable edges for big models" threshold.
+  let obj = '';
+  for (let i = 0; i < 2600; i++) {
+    const x = (i % 52) * 2;
+    const y = Math.floor(i / 52) * 2;
+    const n = i * 3;
+    obj += `o part${i}\nv ${x} ${y} 0\nv ${x + 1} ${y} 0\nv ${x} ${y + 1} 0\nf ${n + 1} ${n + 2} ${n + 3}\n`;
+  }
+  await page.setInputFiles('input[type=file]', { name: 'many.obj', mimeType: 'text/plain', buffer: Buffer.from(obj) });
+  await expect(page.getByText('many.obj').first()).toBeVisible({ timeout: 60_000 });
+  const edges = main(page).getByRole('button', { name: 'Edges', exact: true });
+  await expect(edges).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(1500); // let the model reach IndexedDB
+  await page.reload();
+  await expect(page.getByText('many.obj').first()).toBeVisible({ timeout: 60_000 });
+  await expect(edges).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => localStorage.getItem('kubiro_show_edges_v3'))).not.toBe('0');
+});
+
 test('measure tool records a measurement', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
   await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
