@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { formatDistance } from '../utils/units';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -708,7 +711,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // Measurement end markers keep a fixed on-screen size: each frame their scale is set from the
     // camera distance, and they turn to face the camera.
     function updateMeasureMarkers() {
+      const cw = Math.max(1, renderer.domElement.clientWidth);
       const h = Math.max(1, renderer.domElement.clientHeight);
+      // Fat-line materials need the viewport size in CSS pixels to keep their width in pixels.
+      measureGroup.traverse((o) => {
+        if (o instanceof LineSegments2) (o.material as LineMaterial).resolution.set(cw, h);
+      });
       for (const ch of measureGroup.children) {
         const px = ch.userData.screenPx as number | undefined;
         if (!px) continue;
@@ -2059,42 +2067,46 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const ref = sceneRefs.current;
     if (!ref) return;
 
+    // Remove everything from the previous build, including nested groups and fat-line materials.
     while (ref.measureGroup.children.length > 0) {
       const ch = ref.measureGroup.children[0];
       ref.measureGroup.remove(ch);
-      if (ch instanceof THREE.Mesh || ch instanceof THREE.Line) {
-        ch.geometry.dispose();
-        if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
-        else ch.material.dispose();
-      }
+      ch.traverse((o) => {
+        const obj = o as THREE.Mesh;
+        obj.geometry?.dispose();
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+        else obj.material?.dispose?.();
+      });
     }
+
+    // Contrast: every line is drawn as a dark outline with a bright core on top, so it stays readable
+    // on dark and light backgrounds and on both light and dark model colours. Always drawn over the model.
+    const lineMat = (color: number, width: number) =>
+      new LineMaterial({ color, linewidth: width, depthTest: false, transparent: true });
+    const addContrastLine = (parent: THREE.Object3D, geom: LineSegmentsGeometry, order: number, core: number, coreWidth: number) => {
+      const outline = new LineSegments2(geom, lineMat(0x020617, coreWidth + 2.5));
+      outline.renderOrder = order;
+      outline.raycast = () => {};
+      const coreLine = new LineSegments2(geom, lineMat(core, coreWidth));
+      coreLine.renderOrder = order + 1;
+      coreLine.raycast = () => {};
+      parent.add(outline, coreLine);
+    };
 
     for (const m of measurements) {
       const v1 = new THREE.Vector3(...m.p1);
       const v2 = new THREE.Vector3(...m.p2);
 
-      const lineGeom = new THREE.BufferGeometry().setFromPoints([v1, v2]);
-      const lineMat = new THREE.LineBasicMaterial({
-        color: 0x38bdf8,
-        depthTest: false,
-      });
-      const line = new THREE.Line(lineGeom, lineMat);
-      line.renderOrder = 980;
-      ref.measureGroup.add(line);
+      const measureLine = new LineSegmentsGeometry().setPositions([v1.x, v1.y, v1.z, v2.x, v2.y, v2.z]);
+      addContrastLine(ref.measureGroup, measureLine, 980, 0x67e8f9, 2.5);
 
       // CAD-style endpoint cross: small, fixed screen size (see updateMeasureMarkers), always on top.
+      const crossGeom = new LineSegmentsGeometry().setPositions([-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0]);
       for (const pt of [v1, v2]) {
-        const cross = new THREE.LineSegments(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0),
-            new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, 1, 0),
-          ]),
-          new THREE.LineBasicMaterial({ color: 0xfacc15, depthTest: false, transparent: true })
-        );
+        const cross = new THREE.Group();
         cross.position.copy(pt);
         cross.userData.screenPx = 7;
-        cross.raycast = () => {};
-        cross.renderOrder = 981;
+        addContrastLine(cross, crossGeom, 982, 0xfacc15, 2);
         ref.measureGroup.add(cross);
       }
     }

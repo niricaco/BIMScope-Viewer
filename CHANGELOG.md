@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.3.1] - 2026-12-11
+
+- **Measurement lines are easier to see.** Measurement lines and endpoint crosses are drawn with a dark outline and a bright core, always on top, so they stand out on any background.
+
 ## [1.3.0] - 2026-12-11
 
 - **Automated tests.** Vitest unit tests (`npm test`) cover colour/category logic, viewpoint JSON validation, unit formatting, i18n key parity, glTF material colours and version/licence consistency. Playwright end-to-end tests (`npm run test:e2e`) cover opening GLB and DXF files, the sample project, edges, measuring, sections and select + Esc. Fixtures are self-generated.
