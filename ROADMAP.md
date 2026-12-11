@@ -24,4 +24,4 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [ ] Refine the core viewer features (navigation, sections, measurement, layers, clash detection) based on feedback.
 
 ## 5. Editions
-Kubiro stays open source. An optional, separate **Pro / Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.
+Kubiro stays open source. An optional, separate **Kubiro Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.

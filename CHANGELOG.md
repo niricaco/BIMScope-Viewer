@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.6.3] - 2026-12-11
+
+- **Roadmap wording.** The public roadmap names the optional paid tier "Kubiro Cloud edition".
+
 ## [1.6.2] - 2026-12-11
 
 - **Clash run stays responsive.** The clash job now yields by elapsed time (about every 25 ms) in the pair loop and the triangle checks, so Cancel and the progress percentage update right away even on large models.
