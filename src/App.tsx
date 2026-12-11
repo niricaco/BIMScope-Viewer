@@ -103,7 +103,20 @@ export default function App() {
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
   const [showGrid, setShowGrid] = useState(true);
-  const [showEdges, setShowEdges] = useState(true);
+  const [showEdges, setShowEdges] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bimscope_show_edges') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('bimscope_show_edges', showEdges ? '1' : '0');
+    } catch {
+      // ignore storage restrictions
+    }
+  }, [showEdges]);
   const [xrayMode, setXrayMode] = useState(false);
   const [colorByCategory, setColorByCategory] = useState(true);
   const [colorOverrideAll, setColorOverrideAll] = useState(false);

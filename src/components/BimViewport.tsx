@@ -1484,13 +1484,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     if (isLightBg) {
       ref.edgeMat.color.setHex(0x0f172a);
-      ref.edgeMat.opacity = 0.46;
+      ref.edgeMat.opacity = 0.6;
     } else if (isMidBg) {
       ref.edgeMat.color.setHex(0x090d14);
-      ref.edgeMat.opacity = 0.42;
+      ref.edgeMat.opacity = 0.6;
     } else {
-      ref.edgeMat.color.setHex(0x64748b);
-      ref.edgeMat.opacity = 0.35;
+      ref.edgeMat.color.setHex(0x05080d);
+      ref.edgeMat.opacity = 0.55;
     }
     ref.edgeMat.needsUpdate = true;
 
@@ -1715,76 +1715,6 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       selMat.dispose();
     }
 
-    // Fast Merged CAD Edges (1 single draw call total, capped at 260k tris so massive models never freeze)
-    while (ref.edgeGroup.children.length > 0) {
-      const ch = ref.edgeGroup.children[0];
-      ref.edgeGroup.remove(ch);
-      if (ch instanceof THREE.LineSegments) {
-        ch.geometry.dispose();
-      }
-    }
-    if (showEdges) {
-      const maxEdgeTris = 260_000;
-      let processedTris = 0;
-      const chunks: Float32Array[] = [];
-      let totalFloats = 0;
-
-      outer: for (const model of models) {
-        if (!model.visible) continue;
-        for (const el of model.elements.values()) {
-          if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName)) continue;
-          if (isolateClashes && clashes.length > 0 && !clashRoleMap.has(el.id)) continue;
-
-          for (const m of el.meshes) {
-            const idx = m.geometry.getIndex();
-            const posAttr = m.geometry.getAttribute('position');
-            const tris = idx
-              ? Math.floor(idx.count / 3)
-              : Math.floor((posAttr?.count ?? 0) / 3);
-            if (processedTris + tris > maxEdgeTris) break outer;
-            processedTris += tris;
-
-            let localEdges = ref.edgeGeomCache.get(m.geometry);
-            if (!localEdges) {
-              const eg = new THREE.EdgesGeometry(m.geometry, 26);
-              const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
-              localEdges = new Float32Array(ePos.array);
-              ref.edgeGeomCache.set(m.geometry, localEdges);
-              eg.dispose();
-            }
-
-            if (localEdges.length === 0) continue;
-            const worldEdges = new Float32Array(localEdges.length);
-            const matArr = m.matrixWorld.elements;
-            for (let i = 0; i < localEdges.length; i += 3) {
-              const x = localEdges[i];
-              const y = localEdges[i + 1];
-              const z = localEdges[i + 2];
-              worldEdges[i] = matArr[0] * x + matArr[4] * y + matArr[8] * z + matArr[12];
-              worldEdges[i + 1] = matArr[1] * x + matArr[5] * y + matArr[9] * z + matArr[13];
-              worldEdges[i + 2] = matArr[2] * x + matArr[6] * y + matArr[10] * z + matArr[14];
-            }
-            chunks.push(worldEdges);
-            totalFloats += worldEdges.length;
-          }
-        }
-      }
-
-      if (totalFloats > 0) {
-        const merged = new Float32Array(totalFloats);
-        let offset = 0;
-        for (const c of chunks) {
-          merged.set(c, offset);
-          offset += c.length;
-        }
-        const edgeGeom = new THREE.BufferGeometry();
-        edgeGeom.setAttribute('position', new THREE.BufferAttribute(merged, 3));
-        const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
-        edgeLines.raycast = () => {};
-        ref.edgeGroup.add(edgeLines);
-      }
-    }
-
     // 3D Clash Bounding Boxes / Markers
     while (ref.clashGroup.children.length > 0) {
       const ch = ref.clashGroup.children[0];
@@ -1842,7 +1772,6 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     models,
     hiddenTypes,
     hiddenStoreys,
-    showEdges,
     xrayMode,
     colorByCategory,
     colorOverrideAll,
@@ -1853,6 +1782,111 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     activeClashId,
     isolateClashes,
   ]);
+
+  // Merged CAD-style edges (one draw call). Built in time slices so huge models never freeze the UI;
+  // runs separately from colour/selection sync because edges depend only on geometry and visibility.
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (!ref) return;
+    let cancelled = false;
+
+    const clearEdges = () => {
+      while (ref.edgeGroup.children.length > 0) {
+        const ch = ref.edgeGroup.children[0];
+        ref.edgeGroup.remove(ch);
+        if (ch instanceof THREE.LineSegments) ch.geometry.dispose();
+      }
+    };
+
+    const build = async () => {
+      if (!showEdges) {
+        clearEdges();
+        ref.requestRender();
+        return;
+      }
+      const clashIds = new Set<string>();
+      if (isolateClashes && clashes.length > 0) {
+        for (const c of clashes) {
+          clashIds.add(`${c.modelAId}:${c.elementAExpressID}`);
+          clashIds.add(`${c.modelBId}:${c.elementBExpressID}`);
+        }
+      }
+      const maxEdgeTris = 2_500_000;
+      let processedTris = 0;
+      const chunks: Float32Array[] = [];
+      let totalFloats = 0;
+      let sliceStart = performance.now();
+
+      outer: for (const model of models) {
+        if (!model.visible) continue;
+        for (const el of model.elements.values()) {
+          if (hiddenTypes.has(el.ifcType) || hiddenStoreys.has(el.storeyName)) continue;
+          if (clashIds.size > 0 && !clashIds.has(el.id)) continue;
+
+          for (const m of el.meshes) {
+            const idx = m.geometry.getIndex();
+            const posAttr = m.geometry.getAttribute('position');
+            const tris = idx
+              ? Math.floor(idx.count / 3)
+              : Math.floor((posAttr?.count ?? 0) / 3);
+            if (processedTris + tris > maxEdgeTris) break outer;
+            processedTris += tris;
+
+            let localEdges = ref.edgeGeomCache.get(m.geometry);
+            if (!localEdges) {
+              const eg = new THREE.EdgesGeometry(m.geometry, 26);
+              const ePos = eg.getAttribute('position') as THREE.BufferAttribute;
+              localEdges = new Float32Array(ePos.array);
+              ref.edgeGeomCache.set(m.geometry, localEdges);
+              eg.dispose();
+            }
+
+            if (localEdges.length === 0) continue;
+            const worldEdges = new Float32Array(localEdges.length);
+            const matArr = m.matrixWorld.elements;
+            for (let i = 0; i < localEdges.length; i += 3) {
+              const x = localEdges[i];
+              const y = localEdges[i + 1];
+              const z = localEdges[i + 2];
+              worldEdges[i] = matArr[0] * x + matArr[4] * y + matArr[8] * z + matArr[12];
+              worldEdges[i + 1] = matArr[1] * x + matArr[5] * y + matArr[9] * z + matArr[13];
+              worldEdges[i + 2] = matArr[2] * x + matArr[6] * y + matArr[10] * z + matArr[14];
+            }
+            chunks.push(worldEdges);
+            totalFloats += worldEdges.length;
+          }
+
+          if (performance.now() - sliceStart > 30) {
+            await new Promise((r) => setTimeout(r, 0));
+            if (cancelled) return;
+            sliceStart = performance.now();
+          }
+        }
+      }
+      if (cancelled) return;
+
+      clearEdges();
+      if (totalFloats > 0) {
+        const merged = new Float32Array(totalFloats);
+        let offset = 0;
+        for (const c of chunks) {
+          merged.set(c, offset);
+          offset += c.length;
+        }
+        const edgeGeom = new THREE.BufferGeometry();
+        edgeGeom.setAttribute('position', new THREE.BufferAttribute(merged, 3));
+        const edgeLines = new THREE.LineSegments(edgeGeom, ref.edgeMat);
+        edgeLines.raycast = () => {};
+        ref.edgeGroup.add(edgeLines);
+      }
+      ref.requestRender();
+    };
+
+    void build();
+    return () => {
+      cancelled = true;
+    };
+  }, [models, hiddenTypes, hiddenStoreys, showEdges, isolateClashes, clashes]);
 
   // Sync persistent 3D measurement lines & markers
   useEffect(() => {
