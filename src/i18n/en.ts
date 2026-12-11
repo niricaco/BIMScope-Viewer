@@ -153,6 +153,7 @@ export const en = {
     parseFailed: 'Error processing file:',
     openIfcFailed: 'Failed to open file:',
     proprietaryFormat: 'This proprietary format can\'t be opened locally. Please export IFC from the authoring tool.',
+    gltfExternal: 'This .gltf file references external files (.bin or textures) that cannot be resolved in standalone mode. Please open a self-contained .glb file instead.',
   },
   loading: {
     starting: 'Starting BIMScope Viewer',

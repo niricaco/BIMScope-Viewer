@@ -269,7 +269,7 @@ export interface ParseIfcResult {
   modelOffset: THREE.Vector3;
 }
 
-interface PendingPlacement {
+export interface PendingPlacement {
   expressID: number;
   geometry: THREE.BufferGeometry;
   matrix: THREE.Matrix4;
@@ -290,7 +290,7 @@ const _negXScale = new THREE.Matrix4().makeScale(-1, 1, 1);
 const _tempBox = new THREE.Box3();
 const _tempCenter = new THREE.Vector3();
 
-async function buildBatchesForPlacements(
+export async function buildBatchesForPlacements(
   placements: PendingPlacement[],
   isTransparent: boolean,
   modelId: string,

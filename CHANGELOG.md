@@ -11,4 +11,5 @@
 - **Proprietary format handling**: advisory notification for proprietary files (`.nwd`, `.nwc`, `.rvt`, `.dwg`) suggesting IFC export.
 - **Internationalization (i18n)**: English and Hungarian UI dictionaries with top bar language switcher (`bimscope_lang`), locale auto-detection, and dynamic `<html lang>` setting.
 - **Fix: language switch now updates all panels instantly; remaining UI texts translated.**
+- **Fix: mesh formats (glTF/GLB, OBJ, STL, FBX, 3MF, DAE) now support selection, measurement, section planes, opacity, and removal via BatchedMesh conversion; added auto mm scaling and external glTF resolution warning.**
 - **Cross-platform distribution**: offline PWA + Windows (`.exe` Setup & Portable), macOS (`.dmg` arm64 & x64) and Linux (`.AppImage` & `.deb`) packages.

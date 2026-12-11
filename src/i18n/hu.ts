@@ -153,6 +153,7 @@ export const hu = {
     parseFailed: 'Hiba a fájl feldolgozásakor:',
     openIfcFailed: 'Nem sikerült megnyitni a fájlt:',
     proprietaryFormat: 'Ez a zárt formátum nem nyitható meg helyben. Kérlek exportálj IFC-t a tervező szoftverből.',
+    gltfExternal: 'Ez a .gltf fájl külső fájlokra (.bin vagy textúrák) hivatkozik, amelyek önálló módban nem érhetők el. Kérlek használj önálló .glb fájlt helyette.',
   },
   loading: {
     starting: 'BIMScope Viewer indítása',

@@ -457,10 +457,6 @@ export default function App() {
       const hasProprietary = filesArray.some((f) =>
         proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext))
       );
-      if (hasProprietary) {
-        setErrorMsg(t.error.proprietaryFormat);
-        return;
-      }
 
       const supportedFiles = filesArray.filter((f) => {
         const lower = f.name.toLowerCase();
@@ -477,7 +473,11 @@ export default function App() {
       });
 
       if (supportedFiles.length === 0) {
-        setErrorMsg(t.error.selectIfc);
+        if (hasProprietary) {
+          setErrorMsg(t.error.proprietaryFormat);
+        } else {
+          setErrorMsg(t.error.selectIfc);
+        }
         return;
       }
 
@@ -487,6 +487,9 @@ export default function App() {
         replacingDemo,
         replacingDemo ? 'replace' : 'append'
       );
+      if (hasProprietary) {
+        setErrorMsg(t.error.proprietaryFormat);
+      }
       setActiveTab('models');
       setInspectorOpen(true);
     },
