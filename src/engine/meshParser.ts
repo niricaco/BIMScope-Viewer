@@ -258,6 +258,7 @@ export async function parseMeshFile(
     let b = fallbackColor.b;
     let a = 1.0;
     let isTransparent = false;
+    let hasMatColor = false;
 
     const mat = Array.isArray(m.material) ? m.material[0] : m.material;
     if (mat) {
@@ -266,6 +267,7 @@ export async function parseMeshFile(
         r = matWithColor.color.r;
         g = matWithColor.color.g;
         b = matWithColor.color.b;
+        hasMatColor = true;
       }
       if (typeof matWithColor.opacity === 'number') {
         a = matWithColor.opacity;
@@ -340,7 +342,7 @@ export async function parseMeshFile(
       g,
       b,
       a,
-      hasColor: true,
+      hasColor: hasMatColor,
       isTransparent,
     };
 

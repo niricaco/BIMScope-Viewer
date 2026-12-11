@@ -1,3 +1,4 @@
+import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 import {
@@ -102,6 +103,11 @@ export default function App() {
   const [showGrid, setShowGrid] = useState(true);
   const [showEdges, setShowEdges] = useState(true);
   const [xrayMode, setXrayMode] = useState(false);
+  const [colorByCategory, setColorByCategory] = useState(true);
+  const [colorOverrideAll, setColorOverrideAll] = useState(false);
+  const [categoryColors, setCategoryColors] = useState<CategoryColorMap>({});
+  const categoryColorsRef = useRef<CategoryColorMap>({});
+  categoryColorsRef.current = categoryColors;
   const [sectionEnabled, setSectionEnabled] = useState(false);
   const [sectionPlanes, setSectionPlanes] = useState<SectionPlanesState>({
     y: { enabled: true, position: 4.2, flip: false },
@@ -584,6 +590,7 @@ export default function App() {
         workspaceModeRef.current = 'empty';
         setWorkspaceMode('empty');
         void clearSavedWorkspaceModels();
+        setCategoryColors({});
       }
       return next;
     });
@@ -628,10 +635,19 @@ export default function App() {
     });
   };
 
-  const isolateType = (ifcType: string) => {
+  const isolateType = (ifcType: string, additive = false) => {
     const allTypes = new Set<string>();
     for (const m of models) {
       for (const t of m.types) allTypes.add(t);
+    }
+    if (additive && hiddenTypes.size > 0) {
+      // Ctrl/Cmd+click: add this layer to the currently isolated (visible) set.
+      setHiddenTypes((prev) => {
+        const next = new Set(prev);
+        next.delete(ifcType);
+        return next;
+      });
+      return;
     }
     const currentlyIsolated =
       !hiddenTypes.has(ifcType) &&
@@ -646,6 +662,38 @@ export default function App() {
       }
       setHiddenTypes(next);
     }
+  };
+
+  // Remember per-file layer colours (localStorage, keyed by model file name)
+  const loadedFileNames = models.map((m) => m.fileName);
+  const loadedFilesKey = loadedFileNames.join('|');
+  useEffect(() => {
+    if (loadedFileNames.length === 0) return;
+    const stored = loadCategoryColors(loadedFileNames);
+    if (Object.keys(stored).length > 0) {
+      setCategoryColors((prev) => ({ ...stored, ...prev }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loadedFilesKey]);
+
+  const persistCategoryColors = (colors: CategoryColorMap) => {
+    for (const m of models) {
+      const own: CategoryColorMap = {};
+      for (const t of m.types) if (colors[t]) own[t] = colors[t];
+      saveCategoryColors([m.fileName], own);
+    }
+  };
+
+  const changeCategoryColor = (ifcType: string, hex: string) => {
+    setCategoryColors((prev) => ({ ...prev, [ifcType]: hex }));
+    setColorByCategory(true);
+  };
+
+  const commitCategoryColors = () => persistCategoryColors(categoryColorsRef.current);
+
+  const resetCategoryColors = () => {
+    setCategoryColors({});
+    persistCategoryColors({});
   };
 
   const showAllTypes = () => setHiddenTypes(new Set());
@@ -908,6 +956,14 @@ export default function App() {
           hiddenStoreys={hiddenStoreys}
           onToggleTypeVisibility={toggleTypeVisibility}
           onIsolateType={isolateType}
+          colorByCategory={colorByCategory}
+          colorOverrideAll={colorOverrideAll}
+          categoryColors={categoryColors}
+          onToggleColorByCategory={() => setColorByCategory((v) => !v)}
+          onToggleColorOverrideAll={() => setColorOverrideAll((v) => !v)}
+          onChangeCategoryColor={changeCategoryColor}
+          onCommitCategoryColors={commitCategoryColors}
+          onResetCategoryColors={resetCategoryColors}
           onShowAllTypes={showAllTypes}
           onHideAllTypes={hideAllTypes}
           onToggleStoreyVisibility={toggleStoreyVisibility}
@@ -967,6 +1023,9 @@ export default function App() {
             showGrid={showGrid}
             showEdges={showEdges}
             xrayMode={xrayMode}
+            colorByCategory={colorByCategory}
+            colorOverrideAll={colorOverrideAll}
+            categoryColors={categoryColors}
             sectionEnabled={sectionEnabled}
             sectionPlanes={sectionPlanes}
             selectedElementId={selectedElement?.id ?? null}
@@ -1064,6 +1123,8 @@ export default function App() {
                 onToggleEdges={() => setShowEdges((v) => !v)}
                 xrayMode={xrayMode}
                 onToggleXray={() => setXrayMode((v) => !v)}
+                colorByCategory={colorByCategory}
+                onToggleColorByCategory={() => setColorByCategory((v) => !v)}
                 showGrid={showGrid}
                 onToggleGrid={() => setShowGrid((v) => !v)}
                 sectionEnabled={sectionEnabled}

@@ -16,6 +16,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { defaultCategoryHex } from '../utils/categoryColors';
 import {
   ClashRecord,
   ClashStatus,
@@ -55,7 +56,15 @@ interface InspectorPanelProps {
   hiddenTypes: Set<string>;
   hiddenStoreys: Set<string>;
   onToggleTypeVisibility: (ifcType: string) => void;
-  onIsolateType: (ifcType: string) => void;
+  onIsolateType: (ifcType: string, additive?: boolean) => void;
+  colorByCategory: boolean;
+  colorOverrideAll: boolean;
+  categoryColors: Record<string, string>;
+  onToggleColorByCategory: () => void;
+  onToggleColorOverrideAll: () => void;
+  onChangeCategoryColor: (ifcType: string, hex: string) => void;
+  onResetCategoryColors: () => void;
+  onCommitCategoryColors: () => void;
   onShowAllTypes: () => void;
   onHideAllTypes: () => void;
   onToggleStoreyVisibility: (storeyName: string) => void;
@@ -107,6 +116,46 @@ function decodeFilterValue(val: string): ClashTargetFilter {
   return { kind: 'all' };
 }
 
+
+/** Colour swatch that throttles live updates to one per animation frame; persists on commit. */
+const ThrottledColorInput: React.FC<{
+  value: string;
+  title: string;
+  onLive: (hex: string) => void;
+  onCommit: () => void;
+}> = ({ value, title, onLive, onCommit }) => {
+  const [draft, setDraft] = React.useState<string | null>(null);
+  const rafRef = React.useRef<number | null>(null);
+  const pendingRef = React.useRef<string>(value);
+  return (
+    <input
+      type="color"
+      title={title}
+      value={draft ?? value}
+      onChange={(e) => {
+        pendingRef.current = e.target.value;
+        setDraft(e.target.value);
+        if (rafRef.current === null) {
+          rafRef.current = requestAnimationFrame(() => {
+            rafRef.current = null;
+            onLive(pendingRef.current);
+          });
+        }
+      }}
+      onBlur={() => {
+        if (rafRef.current !== null) {
+          cancelAnimationFrame(rafRef.current);
+          rafRef.current = null;
+        }
+        if (draft !== null) onLive(pendingRef.current);
+        setDraft(null);
+        setTimeout(onCommit, 0);
+      }}
+      className="w-4 h-4 p-0 border-0 bg-transparent cursor-pointer"
+    />
+  );
+};
+
 export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   const { lang, t } = useTranslation();
   const {
@@ -131,6 +180,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     hiddenStoreys,
     onToggleTypeVisibility,
     onIsolateType,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
+    onToggleColorByCategory,
+    onToggleColorOverrideAll,
+    onChangeCategoryColor,
+    onResetCategoryColors,
+    onCommitCategoryColors,
     onShowAllTypes,
     onHideAllTypes,
     onToggleStoreyVisibility,
@@ -428,6 +485,24 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 </div>
               </div>
 
+              <div className="mb-2 space-y-1.5 text-[11px] text-slate-300">
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input type="checkbox" checked={colorByCategory} onChange={onToggleColorByCategory} />
+                  <span>{t.inspector.colorByCategoryTitle}</span>
+                </label>
+                {colorByCategory && (
+                  <div className="flex items-center justify-between gap-2 pl-5">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input type="checkbox" checked={colorOverrideAll} onChange={onToggleColorOverrideAll} />
+                      <span>{t.inspector.colorOverrideAll}</span>
+                    </label>
+                    <button onClick={onResetCategoryColors} className="text-sky-400 hover:text-sky-300 font-medium shrink-0">
+                      {t.inspector.resetColors}
+                    </button>
+                  </div>
+                )}
+              </div>
+
               {aggregatedTypes.length === 0 ? (
                 <p className="text-xs text-slate-500 py-4">
                   {lang === 'hu' ? 'Nincs megjeleníthető IFC réteg.' : 'No layers available.'}
@@ -467,11 +542,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </button>
                       <div className="flex items-center gap-1.5 shrink-0">
+                        <ThrottledColorInput
+                          title={t.inspector.layerColor}
+                          value={categoryColors[layer.ifcType] ?? defaultCategoryHex(layer.ifcType)}
+                          onLive={(hex) => onChangeCategoryColor(layer.ifcType, hex)}
+                          onCommit={onCommitCategoryColors}
+                        />
                         <span className="text-[11px] font-mono tabular-nums text-slate-400">
                           {layer.count}
                         </span>
                         <button
-                          onClick={() => onIsolateType(layer.ifcType)}
+                          title={t.inspector.isolateHint}
+                          onClick={(e) => onIsolateType(layer.ifcType, e.ctrlKey || e.metaKey)}
                           className="p-1 rounded text-slate-400 hover:text-sky-300 hover:bg-white/[0.06] transition-colors"
                         >
                           <Focus className="w-3 h-3" />

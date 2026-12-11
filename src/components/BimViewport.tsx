@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
+import { CategoryColorMap, defaultCategoryHex } from '../utils/categoryColors';
 import {
   ActiveTool,
   CameraPreset,
@@ -35,6 +36,9 @@ interface BimViewportProps {
   showGrid: boolean;
   showEdges: boolean;
   xrayMode: boolean;
+  colorByCategory: boolean;
+  colorOverrideAll: boolean;
+  categoryColors: CategoryColorMap;
   sectionEnabled: boolean;
   sectionPlanes: SectionPlanesState;
   selectedElementId: string | null;
@@ -86,6 +90,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showGrid,
   showEdges,
   xrayMode,
+  colorByCategory,
+  colorOverrideAll,
+  categoryColors,
   sectionEnabled,
   sectionPlanes,
   selectedElementId,
@@ -105,6 +112,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
   const [snapKind, setSnapKind] = useState<'none' | 'surface' | 'vertex'>('none');
 
+  const lastCameraSeqRef = useRef<number | null>(null);
   const stateRef = useRef({
     models,
     hiddenTypes,
@@ -374,7 +382,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const activeTouchPointers = new Set<number>();
     let suppressTouchSelect = false;
 
-    function computeVisibleSceneBox(): THREE.Box3 {
+    function computeVisibleSceneBox(allowFallback = true): THREE.Box3 {
       const s = stateRef.current;
       const box = new THREE.Box3();
       const hasClashFilter = s.isolateClashes && s.clashes.length > 0;
@@ -412,7 +420,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
         }
       }
-      if (box.isEmpty()) {
+      if (box.isEmpty() && allowFallback) {
         box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 8, 10));
       }
       return box;
@@ -716,7 +724,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'fit') {
-        const sceneBox = computeVisibleSceneBox();
+        const sceneBox = computeVisibleSceneBox(false);
+        // Nothing visible (no models, all hidden): leave the camera untouched.
+        if (sceneBox.isEmpty()) return;
         sceneBox.getCenter(center);
 
         // Compute camera direction vectors from current orientation
@@ -794,6 +804,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           fitDistance = Math.max(maxZ + 50, 100);
         }
 
+        if (!Number.isFinite(fitDistance) || !Number.isFinite(center.x + center.y + center.z)) return;
         transition.targetLook.copy(center);
         transition.targetPos.copy(center).addScaledVector(camBack, fitDistance);
         transition.keepOrientation = true;
@@ -887,17 +898,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onKeyDown = (e: KeyboardEvent) => {
       if (isTextInputFocused()) return;
       if (e.code === 'Escape') {
+        // CAD-style: first Esc cancels a pending measurement / FPS lock, next Esc deselects.
         const ref = sceneRefs.current;
+        let cancelled = false;
         if (ref && ref.pendingPoint) {
           ref.pendingPoint = null;
           ref.pendingMarker.visible = false;
           ref.previewLine.visible = false;
           requestRender();
           updateProjectedLabels();
+          cancelled = true;
         }
         if (document.pointerLockElement) {
           document.exitPointerLock();
+          cancelled = true;
         }
+        if (!cancelled && stateRef.current.selectedElementId) stateRef.current.onSelectElement(null);
         return;
       }
       if (e.code === 'KeyL' && stateRef.current.navMode === 'walk') {
@@ -1187,7 +1203,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       if (s.activeTool === 'select') {
         const res = raycastWithSnap(e.clientX, e.clientY, false);
-        s.onSelectElement(res?.element ?? null);
+        // Shift+click on the selected element deselects it (CAD style); empty space deselects too.
+        if (e.shiftKey && res?.element && res.element.id === s.selectedElementId) {
+          s.onSelectElement(null);
+        } else {
+          s.onSelectElement(res?.element ?? null);
+        }
       }
     };
 
@@ -1543,6 +1564,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             _tmpColor.setHex(0xfbbf24);
           } else if (model.useTintColor) {
             _tmpColor.setHex(tintHex);
+          } else if (colorByCategory && (colorOverrideAll || !inst.hasOwnColor || categoryColors[el.ifcType] !== undefined)) {
+            _tmpColor.set(categoryColors[el.ifcType] ?? defaultCategoryHex(el.ifcType));
           } else {
             _tmpColor.setHex(inst.baseColorHex);
           }
@@ -1709,6 +1732,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     hiddenStoreys,
     showEdges,
     xrayMode,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
     sectionEnabled,
     selectedElementId,
     clashes,
@@ -1762,6 +1788,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   useEffect(() => {
     const ref = sceneRefs.current;
     if (!ref || !cameraCommand) return;
+    // Apply each command once; re-running on `models` changes (tint, opacity...) must not move the camera.
+    if (lastCameraSeqRef.current === cameraCommand.seq) return;
+    lastCameraSeqRef.current = cameraCommand.seq;
     ref.applyCameraCommand(cameraCommand);
   }, [cameraCommand, models]);
 
