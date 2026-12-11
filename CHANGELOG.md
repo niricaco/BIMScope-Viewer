@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.3.0] - 2026-12-11
+
+- **Automated tests.** Vitest unit tests (`npm test`) cover colour/category logic, viewpoint JSON validation, unit formatting, i18n key parity, glTF material colours and version/licence consistency. Playwright end-to-end tests (`npm run test:e2e`) cover opening GLB and DXF files, the sample project, edges, measuring, sections and select + Esc. Fixtures are self-generated.
+- **CI.** Unit tests run before every deploy; the e2e tests run in a separate workflow (headless Chromium).
+
 ## [1.2.0] - 2026-12-11
 
 - **Measurement labels declutter (CAD-style).** Labels of measurements shorter than 30 px on screen are hidden, overlapping labels keep only the one nearer to the camera, and the ΔX/ΔY/ΔZ line shows only while hovering a measurement. The line and end crosses always stay.

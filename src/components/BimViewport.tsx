@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { formatDistance } from '../utils/units';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
@@ -81,11 +82,7 @@ const _instMat = new THREE.Matrix4();
 const _tmpColor = new THREE.Color();
 const _hsl = { h: 0, s: 0, l: 0 };
 
-export function formatDistance(meters: number, unit: UnitSystem): string {
-  if (unit === 'mm') return `${Math.round(meters * 1000)} mm`;
-  if (unit === 'cm') return `${(meters * 100).toFixed(1)} cm`;
-  return `${meters.toFixed(3)} m`;
-}
+export { formatDistance };
 
 
 /** On-screen walk joystick for touch devices. Drives the same key handlers as WASD / Q / E. */

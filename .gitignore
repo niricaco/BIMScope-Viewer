@@ -9,3 +9,7 @@ coverage/
 .env*
 !.env.example
 public/assets/aistudio/
+
+# Test output
+test-results/
+playwright-report/
