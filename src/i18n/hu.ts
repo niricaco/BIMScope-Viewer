@@ -119,6 +119,7 @@ export const hu = {
     noClashesFound: 'Nem található ütközés a megadott beállításokkal!',
     measureTitle: '3D Pont-Pont Mérések',
     unitSystem: 'Egységrendszer:',
+    showMeasureLabels: 'Feliratok mutatása',
     clearMeasurements: 'Összes törlése',
     noMeasurements: 'Még nincs rögzített mérés',
     noMeasurementsDesc: 'Válaszd a lenti eszköztáron a Mérés (M) eszközt, majd kattints két pontra a 3D modellen.',

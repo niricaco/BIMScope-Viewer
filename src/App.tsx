@@ -159,6 +159,20 @@ export default function App() {
   // Selection & Measurements
   const [selectedElement, setSelectedElement] = useState<IfcElementRecord | null>(null);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
+  const [showMeasureLabels, setShowMeasureLabels] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('bimscope_measure_labels') !== '0';
+    } catch {
+      return true;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('bimscope_measure_labels', showMeasureLabels ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [showMeasureLabels]);
 
   // Clash Detection state
   const [clashTargetA, setClashTargetA] = useState<ClashTargetFilter>({ kind: 'all' });
@@ -1150,6 +1164,8 @@ export default function App() {
           onChangeClashStatus={handleChangeClashStatus}
           onExportClashesCsv={handleExportClashesCsv}
           measurements={measurements}
+          showMeasureLabels={showMeasureLabels}
+          onToggleMeasureLabels={() => setShowMeasureLabels((v) => !v)}
           unitSystem={unitSystem}
           onChangeUnitSystem={setUnitSystem}
           onDeleteMeasurement={(id) =>
@@ -1196,6 +1212,7 @@ export default function App() {
             cameraStateGetterRef={cameraStateGetterRef}
             onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}
             measurements={measurements}
+            showMeasureLabels={showMeasureLabels}
             onSelectElement={handleSelectElement}
             onAddMeasurement={handleAddMeasurement}
             onPointerLockChange={setPointerLocked}

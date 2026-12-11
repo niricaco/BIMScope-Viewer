@@ -119,6 +119,7 @@ export const en = {
     noClashesFound: 'No clashes found with current settings!',
     measureTitle: '3D Point-to-Point Measurements',
     unitSystem: 'Units:',
+    showMeasureLabels: 'Show labels',
     clearMeasurements: 'Clear all',
     noMeasurements: 'No measurements recorded',
     noMeasurementsDesc: 'Select the Measure (M) tool on the bottom dock, then click two points on the 3D model.',

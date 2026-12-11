@@ -103,6 +103,8 @@ interface InspectorPanelProps {
 
   // Measurements
   measurements: MeasurementRecord[];
+  showMeasureLabels: boolean;
+  onToggleMeasureLabels: () => void;
   unitSystem: UnitSystem;
   onChangeUnitSystem: (u: UnitSystem) => void;
   onDeleteMeasurement: (id: string) => void;
@@ -229,6 +231,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onChangeClashStatus,
     onExportClashesCsv,
     measurements,
+    showMeasureLabels,
+    onToggleMeasureLabels,
     unitSystem,
     onChangeUnitSystem,
     onDeleteMeasurement,
@@ -953,6 +957,16 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 ))}
               </div>
             </div>
+
+            <label className="flex items-center gap-2 text-xs text-slate-300 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={showMeasureLabels}
+                onChange={onToggleMeasureLabels}
+                className="accent-sky-500"
+              />
+              {t.inspector.showMeasureLabels}
+            </label>
 
             {measurements.length === 0 ? (
               <div className="py-8 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">

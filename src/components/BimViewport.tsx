@@ -55,6 +55,7 @@ interface BimViewportProps {
   onToggleMeasure?: () => void;
   cameraStateGetterRef?: React.MutableRefObject<(() => { position: [number, number, number]; target: [number, number, number] }) | null>;
   measurements: MeasurementRecord[];
+  showMeasureLabels: boolean;
   onSelectElement: (element: IfcElementRecord | null) => void;
   onAddMeasurement: (m: Omit<MeasurementRecord, 'id' | 'label'>) => void;
   onPointerLockChange?: (locked: boolean) => void;
@@ -202,6 +203,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   cameraStateGetterRef,
   onToggleMeasure,
   measurements,
+  showMeasureLabels,
   onSelectElement,
   onAddMeasurement,
   onPointerLockChange,
@@ -211,6 +213,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const pointerPos = useRef<{ x: number; y: number } | null>(null);
+  const lastLabelUpdate = useRef(0);
   const [edgesLimited, setEdgesLimited] = useState(false);
   const [isCoarsePointer, setIsCoarsePointer] = useState(false);
   useEffect(() => {
@@ -241,6 +245,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     activeClashId,
     isolateClashes,
     measurements,
+    showMeasureLabels,
     onSelectElement,
     onAddMeasurement,
     onPointerLockChange,
@@ -264,6 +269,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     activeClashId,
     isolateClashes,
     measurements,
+    showMeasureLabels,
     onSelectElement,
     onAddMeasurement,
     onPointerLockChange,
@@ -634,21 +640,53 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         };
       };
 
+      // Declutter: far-away / tiny measurements lose their labels (CAD-style). A measurement
+      // is "hovered" when the pointer is near its line or label; hovered ones always show in full.
+      const ptr = pointerPos.current;
+      const cands: {
+        id: string; x: number; y: number; text: string; subtext?: string;
+        camDist: number; hovered: boolean; wEst: number; hEst: number;
+      }[] = [];
       for (const m of s.measurements) {
-        const mid = new THREE.Vector3(
-          (m.p1[0] + m.p2[0]) / 2,
-          (m.p1[1] + m.p2[1]) / 2,
-          (m.p1[2] + m.p2[2]) / 2
+        const a = projectPoint(new THREE.Vector3(m.p1[0], m.p1[1], m.p1[2]));
+        const b = projectPoint(new THREE.Vector3(m.p2[0], m.p2[1], m.p2[2]));
+        if (!a || !b) continue;
+        const lenPx = Math.hypot(a.x - b.x, a.y - b.y);
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        let hovered = false;
+        if (ptr) {
+          const abx = b.x - a.x, aby = b.y - a.y;
+          const l2 = abx * abx + aby * aby;
+          const tt = l2 > 0 ? Math.max(0, Math.min(1, ((ptr.x - a.x) * abx + (ptr.y - a.y) * aby) / l2)) : 0;
+          const dLine = Math.hypot(ptr.x - (a.x + abx * tt), ptr.y - (a.y + aby * tt));
+          hovered = dLine < 12 || Math.hypot(ptr.x - mx, ptr.y - my) < 40;
+        }
+        if (!hovered && (!s.showMeasureLabels || lenPx < 30)) continue;
+        const text = formatDistance(m.distance, s.unitSystem);
+        const subtext = hovered
+          ? `ΔX ${formatDistance(m.dx, s.unitSystem)} · ΔY ${formatDistance(m.dy, s.unitSystem)} · ΔZ ${formatDistance(m.dz, s.unitSystem)}`
+          : undefined;
+        const mid3 = new THREE.Vector3((m.p1[0] + m.p2[0]) / 2, (m.p1[1] + m.p2[1]) / 2, (m.p1[2] + m.p2[2]) / 2);
+        cands.push({
+          id: m.id, x: mx, y: my, text, subtext,
+          camDist: mid3.distanceTo(camera.position), hovered,
+          wEst: Math.max(text.length * 7.5, subtext ? subtext.length * 6 : 0) + 22,
+          hEst: subtext ? 44 : 24,
+        });
+      }
+      // Overlaps: hovered first, then nearer to the camera wins
+      cands.sort((p, q) => (p.hovered === q.hovered ? p.camDist - q.camDist : p.hovered ? -1 : 1));
+      const kept: typeof cands = [];
+      for (const c of cands) {
+        const clash = kept.some(
+          (k) =>
+            Math.abs(k.x - c.x) < (k.wEst + c.wEst) / 2 &&
+            Math.abs(k.y - c.y) < (k.hEst + c.hEst) / 2
         );
-        const pos = projectPoint(mid);
-        if (pos) {
-          next.push({
-            id: m.id,
-            x: pos.x,
-            y: pos.y,
-            text: formatDistance(m.distance, s.unitSystem),
-            subtext: `ΔX ${formatDistance(m.dx, s.unitSystem)} · ΔY ${formatDistance(m.dy, s.unitSystem)} · ΔZ ${formatDistance(m.dz, s.unitSystem)}`,
-          });
+        if (!clash) {
+          kept.push(c);
+          next.push({ id: c.id, x: c.x, y: c.y, text: c.text, subtext: c.subtext });
         }
       }
 
@@ -1204,6 +1242,18 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const s = stateRef.current;
       const ref = sceneRefs.current;
       if (!ref) return;
+
+      {
+        const rect = renderer.domElement.getBoundingClientRect();
+        const inside =
+          e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
+        pointerPos.current = inside ? { x: e.clientX - rect.left, y: e.clientY - rect.top } : null;
+        const nowT = performance.now();
+        if (s.measurements.length > 0 && nowT - lastLabelUpdate.current > 70) {
+          lastLabelUpdate.current = nowT;
+          updateProjectedLabels();
+        }
+      }
 
       if (s.navMode === 'walk') {
         let dx = 0;
@@ -2054,6 +2104,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
     ref.requestRender();
   }, [measurements, unitSystem]);
+
+  useEffect(() => {
+    sceneRefs.current?.requestRender();
+  }, [showMeasureLabels]);
 
   useEffect(() => {
     if (!cameraStateGetterRef) return;

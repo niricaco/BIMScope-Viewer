@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.2.0] - 2026-12-11
+
+- **Measurement labels declutter (CAD-style).** Labels of measurements shorter than 30 px on screen are hidden, overlapping labels keep only the one nearer to the camera, and the ΔX/ΔY/ΔZ line shows only while hovering a measurement. The line and end crosses always stay.
+- **"Show labels" switch** in the Measurements panel (remembered); hovering a measurement shows its label even when labels are off.
+
 ## [1.1.1] - 2026-12-11
 
 - **Edges appear progressively.** On huge models the first edge blocks are shown as soon as they are built instead of only at the very end, so edges visibly start right after loading.
