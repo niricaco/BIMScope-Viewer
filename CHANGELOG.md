@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.7.0] - 2026-12-11
+
+- **Measurement lines adapt to what is behind them.** The measurement overlay is drawn in its own pass that looks at the finished picture: where the inverse colour contrasts well it is used, over mid-grey (where the inverse would vanish) the line switches to black or white, and every line gets a thin outline in the opposite tone. Crosses use the same rule. The extra pass only runs while a measurement or a pending first point exists.
+- **First measurement point.** After the first click the big yellow dot is replaced by the same small cross as a finished measurement, and the "0.000 m" label no longer shows while the cursor is still on that point.
+- **Fix: glTF/OBJ meshes without normals rendered black.** Normals are now computed after the index is set, so such models show their material colour.
+
 ## [1.6.6] - 2026-12-11
 
 - **Edges start on after a reload (tests).** Unit tests cover the Edges default, the new key, and that the migration no longer turns Edges off.

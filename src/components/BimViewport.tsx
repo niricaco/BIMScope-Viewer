@@ -7,6 +7,7 @@ import { formatDistance } from '../utils/units';
 import { buildClipPlane } from '../utils/clipping';
 import { EdgeBudget, edgeCaps, sortLargestFirst } from '../utils/edgePlan';
 import { resolveInstanceColor } from '../utils/colorDecision';
+import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
@@ -77,6 +78,32 @@ interface ProjectedLabel {
   text: string;
   subtext?: string;
   isPreview?: boolean;
+}
+
+type AdaptiveUniforms = { bg: { value: THREE.Texture | null }; size: { value: THREE.Vector2 } };
+
+/** Fat-line material whose colour adapts to the picture behind it (see utils/adaptiveLine.ts). */
+function makeAdaptiveLineMaterial(adaptive: AdaptiveUniforms, width: number, outline: boolean): LineMaterial {
+  const mat = new LineMaterial({ color: 0xffffff, linewidth: width, depthTest: false, transparent: false });
+  mat.uniforms.uBg = adaptive.bg;
+  mat.uniforms.uBgSize = adaptive.size;
+  mat.uniforms.uOutline = { value: outline ? 1 : 0 };
+  mat.fragmentShader = patchAdaptiveFragment(mat.fragmentShader);
+  return mat;
+}
+
+/** CAD-style cross (outline + line) with a fixed on-screen size; scaled every frame via userData.screenPx. */
+function makeAdaptiveCross(adaptive: AdaptiveUniforms, screenPx: number): THREE.Group {
+  const cross = new THREE.Group();
+  cross.userData.screenPx = screenPx;
+  const geom = new LineSegmentsGeometry().setPositions([-1, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1, 0]);
+  for (const [outline, order, width] of [[true, 981, 5], [false, 982, 3]] as const) {
+    const l = new LineSegments2(geom, makeAdaptiveLineMaterial(adaptive, width, outline));
+    l.renderOrder = order;
+    l.raycast = () => {};
+    cross.add(l);
+  }
+  return cross;
 }
 
 const _vecA = new THREE.Vector3();
@@ -290,12 +317,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     selectionGroup: THREE.Group;
     clashGroup: THREE.Group;
     measureGroup: THREE.Group;
+    overlayScene: THREE.Scene;
+    adaptive: { bg: { value: THREE.Texture | null }; size: { value: THREE.Vector2 } };
     grid: THREE.GridHelper;
     clipPlanes: { y: THREE.Plane; x: THREE.Plane; z: THREE.Plane };
     activeClipPlanes: THREE.Plane[];
     snapMarker: THREE.Sprite;
     snapTex: { vertex: THREE.CanvasTexture; surface: THREE.CanvasTexture };
-    pendingMarker: THREE.Mesh;
+    pendingMarker: THREE.Group;
     previewLine: THREE.Line;
     pendingPoint: THREE.Vector3 | null;
     hoverPoint: THREE.Vector3 | null;
@@ -420,8 +449,33 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const clashGroup = new THREE.Group();
     scene.add(clashGroup);
 
+    // Measurement lines live in their own overlay scene: they are drawn after the model in a second pass that
+    // samples the finished picture, so the line colour can adapt to what is behind it (see adaptiveLine.ts).
     const measureGroup = new THREE.Group();
-    scene.add(measureGroup);
+    const overlayScene = new THREE.Scene();
+    overlayScene.add(measureGroup);
+    const adaptive = { bg: { value: null as THREE.Texture | null }, size: { value: new THREE.Vector2(1, 1) } };
+    let bgTexture: THREE.FramebufferTexture | null = null;
+    const _dbSize = new THREE.Vector2();
+    const _zero = new THREE.Vector2(0, 0);
+    function renderFrame() {
+      renderer.render(scene, camera);
+      if (measureGroup.children.length === 0 && !pendingMarker.visible) return; // nothing to draw: no extra pass, no copy
+      renderer.getDrawingBufferSize(_dbSize);
+      const w = Math.max(1, Math.floor(_dbSize.x));
+      const h = Math.max(1, Math.floor(_dbSize.y));
+      if (!bgTexture || bgTexture.image.width !== w || bgTexture.image.height !== h) {
+        bgTexture?.dispose();
+        bgTexture = new THREE.FramebufferTexture(w, h);
+        adaptive.bg.value = bgTexture;
+        adaptive.size.value.set(w, h);
+      }
+      renderer.copyFramebufferToTexture(bgTexture, _zero);
+      const prevAuto = renderer.autoClear;
+      renderer.autoClear = false;
+      renderer.render(overlayScene, camera);
+      renderer.autoClear = prevAuto;
+    }
 
     const clipPlanes = {
       y: new THREE.Plane(new THREE.Vector3(0, -1, 0), 10),
@@ -466,13 +520,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     snapMarker.visible = false;
     scene.add(snapMarker);
 
-    const pendingMarker = new THREE.Mesh(
-      new THREE.SphereGeometry(0.12, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xfacc15, depthTest: false })
-    );
-    pendingMarker.renderOrder = 999;
+    // First measurement point: the same small cross as a finished measurement (drawn in the overlay pass)
+    const pendingMarker = makeAdaptiveCross(adaptive, 7);
     pendingMarker.visible = false;
-    scene.add(pendingMarker);
+    overlayScene.add(pendingMarker);
 
     const previewGeom = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(),
@@ -687,8 +738,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       if (ref.pendingPoint && ref.hoverPoint && s.activeTool === 'measure') {
         const mid = ref.pendingPoint.clone().lerp(ref.hoverPoint, 0.5);
         const pos = projectPoint(mid);
-        if (pos) {
-          const d = ref.pendingPoint.distanceTo(ref.hoverPoint);
+        const d = ref.pendingPoint.distanceTo(ref.hoverPoint);
+        // no "0.000 m" while the cursor still sits on the first point
+        if (pos && d >= 0.001) {
           next.push({
             id: 'preview',
             x: pos.x,
@@ -711,7 +763,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       measureGroup.traverse((o) => {
         if (o instanceof LineSegments2) (o.material as LineMaterial).resolution.set(cw, h);
       });
-      for (const ch of measureGroup.children) {
+      pendingMarker.traverse((o) => {
+        if (o instanceof LineSegments2) (o.material as LineMaterial).resolution.set(cw, h);
+      });
+      for (const ch of [...measureGroup.children, pendingMarker]) {
         const px = ch.userData.screenPx as number | undefined;
         if (!px) continue;
         const dist = camera.position.distanceTo(ch.position);
@@ -736,7 +791,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           controls.update();
         }
         updateMeasureMarkers();
-        renderer.render(scene, camera);
+        renderFrame();
 
         const now = performance.now();
         if (now - lastLabelSync > 45) {
@@ -1054,6 +1109,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       selectionGroup,
       clashGroup,
       measureGroup,
+      overlayScene,
+      adaptive,
       grid,
       clipPlanes,
       activeClipPlanes: [],
@@ -2052,22 +2109,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       });
     }
 
-    // Inverse contrast: each pixel shows the inverse of the colour already on screen (output = 1 - background),
-    // so the line stays visible over any model colour and any background. Drawn over the model, no depth test.
+    // Adaptive contrast: the overlay pass samples the picture behind the line and uses the inverse colour,
+    // or black/white over mid-grey, plus a thin outline in the opposite tone (see utils/adaptiveLine.ts).
+    const makeMat = (width: number, outline: boolean) => makeAdaptiveLineMaterial(ref.adaptive, width, outline);
     const addInverseLine = (parent: THREE.Object3D, geom: LineSegmentsGeometry, order: number, width: number) => {
-      const mat = new LineMaterial({
-        color: 0xffffff,
-        linewidth: width,
-        depthTest: false,
-        transparent: true,
-        blending: THREE.CustomBlending,
-        blendEquation: THREE.AddEquation,
-        blendSrc: THREE.OneMinusDstColorFactor,
-        blendDst: THREE.ZeroFactor,
-        // Keep the exact white output: tone mapping would dim it on dark backgrounds.
-        toneMapped: false,
-      });
-      const line = new LineSegments2(geom, mat);
+      const outline = new LineSegments2(geom, makeMat(width + 2, true));
+      outline.renderOrder = order - 1;
+      outline.raycast = () => {};
+      parent.add(outline);
+      const line = new LineSegments2(geom, makeMat(width, false));
       line.renderOrder = order;
       line.raycast = () => {};
       parent.add(line);

@@ -113,8 +113,6 @@ function sanitizeGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | 
       normArray[i * 3 + 2] = norm.getZ(i);
     }
     clean.setAttribute('normal', new THREE.BufferAttribute(normArray, 3));
-  } else {
-    clean.computeVertexNormals();
   }
 
   if (source.index) {
@@ -132,6 +130,10 @@ function sanitizeGeometry(source: THREE.BufferGeometry): THREE.BufferGeometry | 
     }
     clean.setIndex(new THREE.BufferAttribute(idxArray, 1));
   }
+
+  // Meshes without normals (e.g. glTF without NORMAL): compute them once the index exists, otherwise the
+  // triangles are read in the wrong order and the surface renders black.
+  if (!norm) clean.computeVertexNormals();
 
   clean.computeBoundingBox();
   clean.computeBoundingSphere();
