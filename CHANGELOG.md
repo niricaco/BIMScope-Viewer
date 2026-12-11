@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.4.1] - 2026-12-11
+
+- **Copyright line includes the GitHub profile.** Now reads "Copyright (C) 2026 Peter Kubis (github.com/niricaco)" in NOTICE, README, About panel and build metadata.
+
 ## [1.4.0] - 2026-12-11
 
 - **Resizable sidebar.** Drag the right edge of the sidebar to widen it (double-click resets); the width is remembered.

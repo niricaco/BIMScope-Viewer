@@ -160,7 +160,7 @@ export const en = {
     toggleToolbar: 'Toggle toolbar visibility',
     localNote: 'All files are processed 100% locally in your browser — your data never leaves your computer.',
     aboutTitle: 'About & License',
-    aboutText: 'BIMScope Viewer by Peter Kubis. Licensed under AGPL-3.0-or-later.',
+    aboutText: 'BIMScope Viewer by Peter Kubis (github.com/niricaco). Licensed under AGPL-3.0-or-later.',
     trademark: 'The "BIMScope" name and logo are not licensed for use without permission.',
     thirdPartyTitle: 'Third-party licences',
     thirdPartyNote: 'Full notices: NOTICE and LICENSES/ in the source repository. "DWG" is a trademark of Autodesk, Inc.; BIMScope Viewer is not affiliated with Autodesk.',

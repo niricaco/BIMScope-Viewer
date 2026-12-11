@@ -1,6 +1,6 @@
 appId: com.bimscope.viewer
 productName: BIMScope Viewer
-copyright: Copyright © 2026 Peter Kubis
+copyright: Copyright © 2026 Peter Kubis (github.com/niricaco)
 directories:
   output: release
   buildResources: electron

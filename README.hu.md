@@ -114,7 +114,7 @@ A GitHubon az **Actions → Build & Release Desktop Installers → Run workflow*
 
 ## Közreműködés és Támogatás
 
-Ez a projekt az [AGPL-3.0-or-later licenc](./LICENSE) alatt nyílt forráskódú. Szabadon használhatod, módosíthatod és terjesztheted, céges projektekhez is, de a módosított változatokat, a hálózati szolgáltatásként futtatottakat is beleértve, ugyanezzel a licenccel, forráskóddal együtt kell közreadni. Az attribúció szabályait a [NOTICE](./NOTICE) fájl tartalmazza. A "BIMScope" nevet és logót a licenc nem fedi, használatukhoz engedély kell.
+Copyright (C) 2026 Peter Kubis ([github.com/niricaco](https://github.com/niricaco)). Ez a projekt az [AGPL-3.0-or-later licenc](./LICENSE) alatt nyílt forráskódú. Szabadon használhatod, módosíthatod és terjesztheted, céges projektekhez is, de a módosított változatokat, a hálózati szolgáltatásként futtatottakat is beleértve, ugyanezzel a licenccel, forráskóddal együtt kell közreadni. Az attribúció szabályait a [NOTICE](./NOTICE) fájl tartalmazza. A "BIMScope" nevet és logót a licenc nem fedi, használatukhoz engedély kell.
 - Hibajelentéshez és fejlesztési ötletekhez használd a [GitHub Issues](https://github.com/niricaco/BIMScope-Viewer/issues) felületet.
 - Fejlesztői irányelvek a [CONTRIBUTING.md](./CONTRIBUTING.md) fájlban találhatók (angolul).
 - **Támogatás**: Ha hasznosnak találod a projektet, egy **GitHub Csillaggal (Star)** már most támogathatod — a közvetlen támogatási link később kerül hozzáadásra.
