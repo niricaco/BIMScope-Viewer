@@ -4,10 +4,29 @@ import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
 import { LanguageProvider } from './i18n/useTranslation';
 import { migrateLocalStorage } from './utils/legacyMigration';
-import { prepareSession } from './utils/modelStorage';
+import { flushSessionMeta, prepareSession } from './utils/modelStorage';
 
 // Settings saved under the old app name (BIMScope Viewer) move to the new keys before anything reads them.
 migrateLocalStorage();
+
+// After an update, a tab still running the old build can fail to load a lazy chunk (the old files are gone).
+// Save the session and reload once; the flag stops a reload loop.
+window.addEventListener('vite:preloadError', (event) => {
+  const KEY = 'kubiro_preload_reloaded';
+  try {
+    if (sessionStorage.getItem(KEY)) return;
+    sessionStorage.setItem(KEY, '1');
+  } catch {
+    return;
+  }
+  event.preventDefault();
+  try {
+    flushSessionMeta();
+  } catch {
+    // ignore: the reload still gets the new build
+  }
+  window.location.reload();
+});
 
 if (import.meta.env.DEV && typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
   navigator.serviceWorker

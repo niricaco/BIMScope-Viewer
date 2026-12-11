@@ -82,6 +82,8 @@ export default defineConfig(() => {
           // Page loads go to the network first (the precached index.html would otherwise serve old builds).
           // The last copy is kept for offline use.
           navigateFallback: null,
+          // Stop the precache route from answering "/" with the old index.html; navigations reach the rule below.
+          directoryIndex: '__no_directory_index__',
           runtimeCaching: [
             {
               urlPattern: ({ request }) => request.mode === 'navigate',
@@ -89,6 +91,8 @@ export default defineConfig(() => {
               options: {
                 cacheName: 'pages',
                 networkTimeoutSeconds: 4,
+                // Offline, even on the very first visit: serve the precached index.html.
+                precacheFallback: { fallbackURL: 'index.html' },
                 expiration: { maxEntries: 10 },
               },
             },
