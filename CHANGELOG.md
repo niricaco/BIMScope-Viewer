@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.7.2] - 2026-12-11
+
+- **Touch devices: no edges on huge single meshes.** On touch screens, meshes above 200k triangles are skipped for edges so the UI stays responsive. Desktop behaviour is unchanged.
+
 ## [1.7.1] - 2026-12-11
 
 ### Fixed

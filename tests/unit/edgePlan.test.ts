@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { EdgeBudget, edgeCaps, sortLargestFirst } from '../../src/utils/edgePlan';
+import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../../src/utils/edgePlan';
 
 describe('edge caps', () => {
   it('uses 12M tris / 24M floats on desktop and 1.5M / 6M on touch', () => {
@@ -36,5 +36,16 @@ describe('EdgeBudget', () => {
     b.addFloats(1001);
     expect(b.check(1)).toBe('stop');
     expect(b.limited).toBe(true);
+  });
+});
+
+describe('shouldBuildMeshEdges', () => {
+  it('builds every mesh on desktop', () => {
+    expect(shouldBuildMeshEdges(5_000_000, false)).toBe(true);
+  });
+  it('skips meshes above 200k triangles on touch devices', () => {
+    expect(shouldBuildMeshEdges(200_001, true)).toBe(false);
+    expect(shouldBuildMeshEdges(200_000, true)).toBe(true);
+    expect(shouldBuildMeshEdges(10, true)).toBe(true);
   });
 });

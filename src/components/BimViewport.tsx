@@ -5,7 +5,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { formatDistance } from '../utils/units';
 import { buildClipPlane } from '../utils/clipping';
-import { EdgeBudget, edgeCaps, sortLargestFirst } from '../utils/edgePlan';
+import { EdgeBudget, edgeCaps, shouldBuildMeshEdges, sortLargestFirst } from '../utils/edgePlan';
 import { resolveInstanceColor } from '../utils/colorDecision';
 import { patchAdaptiveFragment } from '../utils/adaptiveLine';
 import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
@@ -2038,6 +2038,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             const tris = idx
               ? Math.floor(idx.count / 3)
               : Math.floor((posAttr?.count ?? 0) / 3);
+            // Touch devices: very large single meshes are left without edges so the UI keeps responding.
+            if (!shouldBuildMeshEdges(tris, coarse)) {
+              budget.limited = true;
+              continue;
+            }
             const verdict = budget.check(tris);
             if (verdict === 'stop') break outer;
             if (verdict === 'skip') continue; // only this mesh is left out; smaller ones follow

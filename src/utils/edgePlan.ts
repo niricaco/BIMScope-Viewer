@@ -44,3 +44,11 @@ export class EdgeBudget {
     this.totalFloats += n;
   }
 }
+
+/** On touch devices, single meshes above this triangle count get no edges, so the UI never stalls. */
+export const TOUCH_MESH_TRIS_LIMIT = 200_000;
+
+/** Whether one mesh gets its edges built at all. Desktop builds every mesh (within the budget). */
+export function shouldBuildMeshEdges(tris: number, coarsePointer: boolean): boolean {
+  return !(coarsePointer && tris > TOUCH_MESH_TRIS_LIMIT);
+}
