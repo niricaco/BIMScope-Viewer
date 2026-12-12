@@ -152,6 +152,10 @@ export default function App() {
       // not remembered
     }
   };
+  // narrow window: the document panel gets the room, the sidebar folds away (it can be reopened)
+  useEffect(() => {
+    if (docOpen && window.innerWidth < 1000) setInspectorOpen(false);
+  }, [docOpen]);
   const addDoc = (fileName: string, buffer: Uint8Array) => {
     const id = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
     setDocs((prev) => [...prev, { id, fileName, buffer }]);

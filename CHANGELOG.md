@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.18.3] - 2026-12-12
+
+### Changed
+- In a window narrower than 1000 px, opening the document panel folds the sidebar away so the 3D area keeps room.
+
 ## [1.18.2] - 2026-12-12
 
 ### Fixed
