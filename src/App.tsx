@@ -1179,6 +1179,8 @@ export default function App() {
           label: formatDistance(m.distance, unitSystem),
         },
       ]);
+      // one measurement per activation: back to selection (M starts the next one)
+      setActiveTool('select');
     },
     [unitSystem]
   );

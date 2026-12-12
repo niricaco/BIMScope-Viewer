@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.16.2] - 2026-12-12
+
+### Changed
+- After placing a measurement the tool switches back to Select (press M for the next one).
+
+### Fixed
+- Right-drag pan no longer crawls when zoomed in: the orbit target slides to the depth of the object under the cursor, so a drag moves it 1:1 with the pointer.
+
 ## [1.16.1] - 2026-12-12
 
 ### Fixed

@@ -1675,6 +1675,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const onPointerDown = (e: PointerEvent) => {
       pointerDownPos = { x: e.clientX, y: e.clientY };
       pointerDownTime = performance.now();
+      if (e.button === 2 && e.pointerType !== 'touch' && stateRef.current.navMode !== 'walk') {
+        // Pan speed follows the orbit-target distance; after zoom-to-cursor/damping that can be far nearer than the
+        // geometry. Slide the target along the view axis to the depth of the object under the cursor so a drag
+        // moves the picked point 1:1 with the pointer (the view itself does not change).
+        const hit = pickCadLine(e.clientX, e.clientY, false) ?? raycastMeshWithSnap(e.clientX, e.clientY, false);
+        if (hit) {
+          const fwd = camera.getWorldDirection(_vecA);
+          const depth = hit.point.clone().sub(camera.position).dot(fwd);
+          if (depth > camera.near) controls.target.copy(camera.position).addScaledVector(fwd, depth);
+        }
+      }
       if (e.pointerType === 'touch') {
         activeTouchPointers.add(e.pointerId);
         if (activeTouchPointers.size >= 2) {
