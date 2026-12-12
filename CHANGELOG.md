@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.10.2] - 2026-12-12
+
+### Docs
+- Roadmap: basic BCF export / import (clashes and viewpoints, file-based) planned as an open-source feature.
+
 ## [1.10.1] - 2026-12-12
 
 ### Fixed
