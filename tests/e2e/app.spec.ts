@@ -438,3 +438,54 @@ for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
     expect(selected).toBe(true);
   });
 }
+
+// General rule, part 2: layers list, selection, properties and measuring work for every mesh format.
+for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae', 'two-boxes.3mf']) {
+  test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.setInputFiles('input[type=file]', `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(2000);
+    const box = await canvasBox(page);
+    // two distinct points on the model, found by selecting
+    const hits: { x: number; y: number }[] = [];
+    for (let y = 0.2; y < 0.85 && hits.length < 2; y += 0.05) {
+      for (let x = 0.2; x < 0.85 && hits.length < 2; x += 0.05) {
+        const px = box.x + box.width * x;
+        const py = box.y + box.height * y;
+        if (hits.length === 1 && Math.hypot(px - hits[0].x, py - hits[0].y) < 40) continue;
+        await page.mouse.click(px, py);
+        await page.waitForTimeout(60);
+        if ((await page.getByText('Bounding Box').count()) > 0) hits.push({ x: px, y: py });
+      }
+    }
+    expect(hits.length).toBe(2);
+    // properties panel has content for the selected object
+    await expect(page.getByText('Bounding Box').first()).toBeVisible();
+    // layers/categories tab lists the model's types
+    await expect(page.getByRole('complementary').getByRole('button', { name: /^Layers [1-9]/ })).toBeVisible();
+    // measuring between the two points
+    await page.getByRole('button', { name: 'Measure', exact: true }).last().click();
+    await page.mouse.click(hits[0].x, hits[0].y);
+    await page.mouse.click(hits[1].x, hits[1].y);
+    await page.getByRole('complementary').getByRole('button', { name: /^Measure/ }).first().click();
+    await expect(page.getByText(/M-1/).first()).toBeVisible({ timeout: 10_000 });
+  });
+}
+
+test('measuring snaps to drawing lines in a DXF', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
+  await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(2000);
+  await page.getByRole('button', { name: 'Measure', exact: true }).last().click();
+  // the left edge of the outline rectangle (see the selection test above)
+  await page.mouse.move(868, 300);
+  await page.waitForTimeout(150);
+  await page.mouse.click(868, 300);
+  await page.mouse.move(868, 380);
+  await page.waitForTimeout(150);
+  await page.mouse.click(868, 380);
+  await page.getByRole('complementary').getByRole('button', { name: /^Measure/ }).first().click();
+  await expect(page.getByText(/M-1/).first()).toBeVisible({ timeout: 10_000 });
+});

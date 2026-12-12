@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.13.1] - 2026-12-12
+
+### Added
+- End-to-end checks of the every-format rule: select, properties, layers and measuring for GLB, OBJ, STL, DAE and 3MF fixtures (own-generated), and snapping on DXF lines.
+
 ## [1.13.0] - 2026-12-12
 
 ### Added

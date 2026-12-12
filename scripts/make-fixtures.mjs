@@ -81,3 +81,78 @@ sadd([0, 'LINE'], [8, 'PLAN'], [10, 5], [20, 5], [30, 0], [11, 6.8e8], [21, 1000
 sadd([0, 'ENDSEC'], [0, 'EOF']);
 fs.writeFileSync('tests/fixtures/stray.dxf', sd.join(''));
 console.log('wrote tests/fixtures/stray.dxf');
+
+// ---- Mesh fixtures for the "every format" e2e tests: two unit boxes, own-generated ----
+const boxVerts = (ox) => [[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]].map(([x, y, z]) => [x + ox, y, z]);
+const boxTris = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4, 2,3,7,2,7,6, 1,2,6,1,6,5, 3,0,4,3,4,7];
+// OBJ with two named objects
+{
+  let out = '# two boxes\n';
+  let base = 1;
+  for (const [name, ox] of [['BoxA', 0], ['BoxB', 2]]) {
+    out += `o ${name}\n`;
+    for (const v of boxVerts(ox)) out += `v ${v.join(' ')}\n`;
+    for (let i = 0; i < boxTris.length; i += 3) out += `f ${boxTris[i] + base} ${boxTris[i + 1] + base} ${boxTris[i + 2] + base}\n`;
+    base += 8;
+  }
+  fs.writeFileSync('tests/fixtures/two-boxes.obj', out);
+}
+// ASCII STL (one solid)
+{
+  let out = 'solid box\n';
+  const v = boxVerts(0);
+  for (let i = 0; i < boxTris.length; i += 3) {
+    out += 'facet normal 0 0 0\nouter loop\n';
+    for (let k = 0; k < 3; k++) out += `vertex ${v[boxTris[i + k]].join(' ')}\n`;
+    out += 'endloop\nendfacet\n';
+  }
+  out += 'endsolid box\n';
+  fs.writeFileSync('tests/fixtures/box.stl', out);
+}
+// COLLADA with two geometry nodes
+{
+  const geo = (id, ox) => {
+    const v = boxVerts(ox).flat().join(' ');
+    return `<geometry id="${id}" name="${id}"><mesh>
+<source id="${id}-pos"><float_array id="${id}-pos-arr" count="24">${v}</float_array><technique_common><accessor source="#${id}-pos-arr" count="8" stride="3"><param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/></accessor></technique_common></source>
+<vertices id="${id}-vtx"><input semantic="POSITION" source="#${id}-pos"/></vertices>
+<triangles count="12"><input semantic="VERTEX" source="#${id}-vtx" offset="0"/><p>${boxTris.join(' ')}</p></triangles></mesh></geometry>`;
+  };
+  const node = (id) => `<node id="n-${id}" name="${id}"><instance_geometry url="#${id}"/></node>`;
+  const dae = `<?xml version="1.0" encoding="utf-8"?>
+<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1"><asset><up_axis>Y_UP</up_axis></asset>
+<library_geometries>${geo('BoxA', 0)}${geo('BoxB', 2)}</library_geometries>
+<library_visual_scenes><visual_scene id="S">${node('BoxA')}${node('BoxB')}</visual_scene></library_visual_scenes>
+<scene><instance_visual_scene url="#S"/></scene></COLLADA>`;
+  fs.writeFileSync('tests/fixtures/two-boxes.dae', dae);
+}
+// 3MF (zip, stored): two objects
+{
+  const crcTable = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+  const crc32 = (buf) => { let c = 0xffffffff; for (const b of buf) c = crcTable[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const zip = (files) => {
+    const parts = []; const central = []; let off = 0;
+    for (const [name, text] of files) {
+      const data = Buffer.from(text); const nm = Buffer.from(name); const crc = crc32(data);
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt32LE(crc, 14);
+      lh.writeUInt32LE(data.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nm.length, 26);
+      parts.push(lh, nm, data);
+      const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt32LE(crc, 16);
+      ch.writeUInt32LE(data.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nm.length, 28); ch.writeUInt32LE(off, 42);
+      central.push(ch, nm); off += 30 + nm.length + data.length;
+    }
+    const cd = Buffer.concat(central); const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10); end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+    return Buffer.concat([...parts, cd, end]);
+  };
+  const obj = (id, ox) => {
+    const v = boxVerts(ox).map(([x, y, z]) => `<vertex x="${x}" y="${y}" z="${z}"/>`).join('');
+    let t = ''; for (let i = 0; i < boxTris.length; i += 3) t += `<triangle v1="${boxTris[i]}" v2="${boxTris[i + 1]}" v3="${boxTris[i + 2]}"/>`;
+    return `<object id="${id}" type="model" name="Box${id}"><mesh><vertices>${v}</vertices><triangles>${t}</triangles></mesh></object>`;
+  };
+  const model = `<?xml version="1.0" encoding="UTF-8"?><model unit="meter" xml:lang="en-US" xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02"><resources>${obj(1, 0)}${obj(2, 2)}</resources><build><item objectid="1"/><item objectid="2"/></build></model>`;
+  const ct = `<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>`;
+  const rels = `<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/></Relationships>`;
+  fs.writeFileSync('tests/fixtures/two-boxes.3mf', zip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['3D/3dmodel.model', model]]));
+}
+console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
