@@ -22,6 +22,7 @@ import { ClashTargetFilter, MAX_CLASH_RESULTS, runClashDetectionAsync } from './
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
+import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
 import {
@@ -345,6 +346,22 @@ export default function App() {
             model = res.model;
             modelOffset = res.modelOffset;
             if (res.notice) setErrorMsg(res.notice);
+          } else if (/\.(stp|step|igs|iges|brep|brp)$/.test(lowerName)) {
+            setLoadingState({ title, stage: t.loading.extractGeom, percent: 20 });
+            await waitForPaint();
+            const solids = await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
+            const res = await parseMeshFile(
+              new Uint8Array(0),
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang,
+              { object: solids }
+            );
+            model = res.model;
+            model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
+            modelOffset = res.modelOffset;
           } else if (lowerName.endsWith('.skp')) {
             setLoadingState({
               title,
@@ -708,6 +725,7 @@ export default function App() {
           lower.endsWith('.3mf') ||
           lower.endsWith('.dae') ||
           lower.endsWith('.skp') ||
+          /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
           lower.endsWith('.dwg') ||
           lower.endsWith('.dxf')
         );
@@ -1181,7 +1199,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1773,6 +1791,17 @@ export default function App() {
                   className="text-sky-400 hover:underline"
                 >
                   GPL-3.0 ↗
+                </a>
+              </p>
+              <p>
+                Open CASCADE / occt-import-js (LGPL-2.1) — .step / .iges / .brep import ·{' '}
+                <a
+                  href="https://github.com/kovacsv/occt-import-js"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  {t.help.sourceCode} ↗
                 </a>
               </p>
               <p>

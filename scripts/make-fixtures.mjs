@@ -156,3 +156,57 @@ const boxTris = [0,2,1,0,3,2, 4,5,6,4,6,7, 0,1,5,0,5,4, 2,3,7,2,7,6, 1,2,6,1,6,5
   fs.writeFileSync('tests/fixtures/two-boxes.3mf', zip([['[Content_Types].xml', ct], ['_rels/.rels', rels], ['3D/3dmodel.model', model]]));
 }
 console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
+
+// ---- STEP fixture: a 2 x 1 x 1 m box as a faceted-free analytic B-rep (AP214), own-generated ----
+{
+  let n = 0;
+  const L = [];
+  const add = (s) => { n++; L.push(`#${n}=${s};`); return n; };
+  const ref = (i) => `#${i}`;
+  const pt = (x, y, z) => add(`CARTESIAN_POINT('',(${x}.,${y}.,${z}.))`);
+  const dir = (x, y, z) => add(`DIRECTION('',(${x}.,${y}.,${z}.))`);
+  const V = [[0,0,0],[2,0,0],[2,1,0],[0,1,0],[0,0,1],[2,0,1],[2,1,1],[0,1,1]];
+  const vp = V.map((v) => pt(...v));
+  const vv = vp.map((p) => add(`VERTEX_POINT('',${ref(p)})`));
+  const edgesDef = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+  const edges = edgesDef.map(([a, b]) => {
+    const p0 = V[a]; const p1 = V[b];
+    const d = [p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]];
+    const len = Math.hypot(...d);
+    const line = add(`LINE('',${ref(vp[a])},${ref(add(`VECTOR('',${ref(dir(...d.map((c) => c / len)))},${len}.)`))})`);
+    return add(`EDGE_CURVE('',${ref(vv[a])},${ref(vv[b])},${ref(line)},.T.)`);
+  });
+  // faces as edge loops (edge index, forward?)
+  const faces = [
+    { o: [0,0,0], nrm: [0,0,-1], loop: [[0,1],[1,1],[2,1],[3,1]], ax: [1,0,0] },
+    { o: [0,0,1], nrm: [0,0,1], loop: [[4,1],[5,1],[6,1],[7,1]], ax: [1,0,0] },
+    { o: [0,0,0], nrm: [0,-1,0], loop: [[0,1],[9,1],[4,0],[8,0]], ax: [1,0,0] },
+    { o: [0,1,0], nrm: [0,1,0], loop: [[2,1],[11,1],[6,0],[10,0]], ax: [1,0,0] },
+    { o: [0,0,0], nrm: [-1,0,0], loop: [[3,1],[8,1],[7,0],[11,0]], ax: [0,1,0] },
+    { o: [2,0,0], nrm: [1,0,0], loop: [[1,1],[10,1],[5,0],[9,0]], ax: [0,1,0] },
+  ];
+  const fids = faces.map((f) => {
+    const place = add(`AXIS2_PLACEMENT_3D('',${ref(pt(...f.o))},${ref(dir(...f.nrm))},${ref(dir(...f.ax))})`);
+    const plane = add(`PLANE('',${ref(place)})`);
+    const oes = f.loop.map(([e, fw]) => add(`ORIENTED_EDGE('',*,*,${ref(edges[e])},${fw ? '.T.' : '.F.'})`));
+    const loop = add(`EDGE_LOOP('',(${oes.map(ref).join(',')}))`);
+    const bound = add(`FACE_OUTER_BOUND('',${ref(loop)},.T.)`);
+    return add(`ADVANCED_FACE('',(${ref(bound)}),${ref(plane)},.T.)`);
+  });
+  const shell = add(`CLOSED_SHELL('',(${fids.map(ref).join(',')}))`);
+  const solid = add(`MANIFOLD_SOLID_BREP('Box',${ref(shell)})`);
+  const ctx = add(`( GEOMETRIC_REPRESENTATION_CONTEXT(3) GLOBAL_UNIT_ASSIGNED_CONTEXT((${ref(add("( LENGTH_UNIT() NAMED_UNIT(*) SI_UNIT($,.METRE.) )"))},${ref(add("( NAMED_UNIT(*) PLANE_ANGLE_UNIT() SI_UNIT($,.RADIAN.) )"))},${ref(add("( NAMED_UNIT(*) SI_UNIT($,.STERADIAN.) SOLID_ANGLE_UNIT() )"))})) REPRESENTATION_CONTEXT('ctx','3D') )`);
+  const rep = add(`ADVANCED_BREP_SHAPE_REPRESENTATION('Box',(${ref(solid)}),${ref(ctx)})`);
+  const app = add(`APPLICATION_CONTEXT('automotive design')`);
+  add(`APPLICATION_PROTOCOL_DEFINITION('international standard','automotive_design',2000,${ref(app)})`);
+  const pctx = add(`PRODUCT_CONTEXT('',${ref(app)},'mechanical')`);
+  const prod = add(`PRODUCT('Box','Box','',(${ref(pctx)}))`);
+  const pdf = add(`PRODUCT_DEFINITION_FORMATION('','',${ref(prod)})`);
+  const pdc = add(`PRODUCT_DEFINITION_CONTEXT('part definition',${ref(app)},'design')`);
+  const pd = add(`PRODUCT_DEFINITION('design','',${ref(pdf)},${ref(pdc)})`);
+  const pds = add(`PRODUCT_DEFINITION_SHAPE('','',${ref(pd)})`);
+  add(`SHAPE_DEFINITION_REPRESENTATION(${ref(pds)},${ref(rep)})`);
+  const out = `ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION(('box'),'2;1');\nFILE_NAME('box.step','2026-01-01',(''),(''),'','','');\nFILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));\nENDSEC;\nDATA;\n${L.join('\n')}\nENDSEC;\nEND-ISO-10303-21;\n`;
+  fs.writeFileSync('tests/fixtures/box.step', out);
+  console.log('wrote tests/fixtures/box.step');
+}

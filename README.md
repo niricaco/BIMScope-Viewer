@@ -50,7 +50,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ## Features
 
-- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
+- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep`, SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.
@@ -107,6 +107,7 @@ On GitHub, **Actions → Build & Release Desktop Installers → Run workflow** b
 - **3D rendering**: Three.js (PBR `RoomEnvironment`, shadow maps, clipping planes, raycasting)
 - **IFC / BIM engine**: `web-ifc` (WebAssembly STEP / IFC2X3 / IFC4 / IFC4X3 parser)
 - **SketchUp reading**: [OpenSKP](https://github.com/iamahsanmehmood/openskp) (MIT, reverse-engineered parser, runs locally)
+- **STEP / IGES / BREP reading**: [occt-import-js](https://github.com/kovacsv/occt-import-js) (Open CASCADE compiled to WebAssembly, LGPL-2.1, loaded on first use); licence texts in [LICENSES](./LICENSES), see [NOTICE](./NOTICE)
 - **DWG / DXF reading**: [LibreDWG](https://github.com/LibreDWG/libredwg) compiled to WebAssembly (GPL-3.0-or-later, via `@mlightcad/libredwg-web`); licence text: [LICENSES/GPL-3.0.txt](./LICENSES/GPL-3.0.txt), see [NOTICE](./NOTICE)
 - **Desktop & offline**: Electron + `electron-builder` + `vite-plugin-pwa` (Workbox)
 

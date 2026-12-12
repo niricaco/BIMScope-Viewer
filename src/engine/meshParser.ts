@@ -147,7 +147,7 @@ export async function parseMeshFile(
   sharedOffset: THREE.Vector3 | null,
   alignToSharedOrigin: boolean,
   lang: Language = 'en',
-  options?: { loaderExt?: string }
+  options?: { loaderExt?: string; object?: THREE.Object3D }
 ): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3 }> {
   const t = lang === 'hu' ? hu : en;
   const sourceExt = fileName.split('.').pop()?.toLowerCase() || '';
@@ -165,7 +165,10 @@ export async function parseMeshFile(
     buffer.byteOffset + buffer.byteLength
   ) as ArrayBuffer;
 
-  if (ext === 'gltf' || ext === 'glb') {
+  if (options?.object) {
+    // already converted (STEP / IGES / BREP)
+    loadedObject = options.object;
+  } else if (ext === 'gltf' || ext === 'glb') {
     if (ext === 'gltf') {
       try {
         const text = new TextDecoder().decode(buffer);

@@ -50,7 +50,7 @@ A kész indítófájlok a **[GitHub Releases](https://github.com/niricaco/Kubiro
 
 ## Főbb funkciók
 
-- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae` modellek, SketchUp (`.skp`) és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. A szöveg, pont, sraffozás-körvonal, méretvonal és blokk-attribútum megjelenik; az ACIS testek, wipeoutok, multileaderek és harmadik fél bővítményeinek egyedi (proxy) objektumai egyelőre nem.
+- **Többformátumú 3D és BIM betöltés**: `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, `.step`/`.stp`, `.iges`/`.igs`, `.brep` modellek, SketchUp (`.skp`) és 2D/3D vonalas rajzok (`.dwg`, `.dxf`) megnyitása Drag & Drop módszerrel, közös koordináta-rendszerbe igazítva (zárt formátumok, pl. `.nwd`, `.rvt` esetén exportálási javaslattal). A rajzokat helyben, Web Workerben olvassa be; a CAD rétegek a Rétegek panelen jelennek meg. A szöveg, pont, sraffozás-körvonal, méretvonal és blokk-attribútum megjelenik; az ACIS testek, wipeoutok, multileaderek és harmadik fél bővítményeinek egyedi (proxy) objektumai egyelőre nem.
 - **Modellkezelés**: Egyes fájlok külön ki/bekapcsolása, izolálása, átlátszóságának állítása (`10–100%`) és szakági színezése.
 - **WASD & Orbit navigáció**:
   - **Orbit mód**: Szabad körbeforgatás egérrel + **WASD / nyilak** és **Q/E** (fel-le), `Shift` gyorsítással.

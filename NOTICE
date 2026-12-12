@@ -36,5 +36,12 @@ SketchUp (.skp) import uses OpenSKP (https://github.com/iamahsanmehmood/openskp)
 MIT License, Copyright (C) its contributors. OpenSKP is an independent
 reverse-engineered parser and is not affiliated with Trimble Inc.
 
+STEP / IGES / BREP import uses Open CASCADE Technology through occt-import-js
+(https://github.com/kovacsv/occt-import-js), both licensed under the GNU Lesser
+General Public License version 2.1 (Open CASCADE with its exception). They are
+compiled to WebAssembly and shipped as a separate file (occt-import-js-*.wasm) that
+can be replaced by a modified build. The licence texts are in
+LICENSES/OCCT-LGPL-2.1.txt and LICENSES/occt-import-js-LGPL-2.1.txt.
+
 "DWG" is a trademark of Autodesk, Inc. It is used here only to describe file
 compatibility; Kubiro is not affiliated with or endorsed by Autodesk.

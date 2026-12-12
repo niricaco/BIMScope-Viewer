@@ -440,7 +440,7 @@ for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
 }
 
 // General rule, part 2: layers list, selection, properties and measuring work for every mesh format.
-for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae', 'two-boxes.3mf']) {
+for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae', 'two-boxes.3mf', 'box.step']) {
   test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 800 });
     await page.setInputFiles('input[type=file]', `tests/fixtures/${fixture}`);

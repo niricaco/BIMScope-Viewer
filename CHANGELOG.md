@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.14.0] - 2026-12-12
+
+### Added
+- STEP (.step/.stp), IGES (.iges/.igs) and BREP (.brep) import with Open CASCADE (occt-import-js, LGPL-2.1, WebAssembly, loaded only when such a file is opened and cached after first use). Solids go through the common model: selection, properties, layers, sections, measuring. Licence texts are in LICENSES/, see NOTICE.
+
 ## [1.13.1] - 2026-12-12
 
 ### Added
