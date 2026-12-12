@@ -237,7 +237,9 @@ export const en = {
   },
   storage: {
     title: 'Storage',
-    browserUsage: 'Browser storage used by Kubiro',
+    appCache: 'Offline app cache (program files, WASM engines)',
+    dataTotal: 'Your saved models and data (all tabs)',
+    appCacheNote: 'The offline app cache is needed to run Kubiro without internet. The "clear stored data" button does not delete it.',
     thisTab: 'Saved in this tab (models)',
     otherTabs: 'Other open tabs',
     closedTabs: 'Closed tabs (kept for 30 days)',
