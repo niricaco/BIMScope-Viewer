@@ -237,7 +237,9 @@ export const hu = {
   },
   storage: {
     title: 'Tárhely',
-    browserUsage: 'A Kubiro által használt böngészőtár',
+    appCache: 'Offline alkalmazás-gyorsítótár (program, WASM-motorok)',
+    dataTotal: 'Mentett modellek és adatok (minden fül)',
+    appCacheNote: 'Az offline gyorsítótárra az alkalmazás internet nélküli futtatásához van szükség. A „Tárolt adatok törlése” gomb nem törli.',
     thisTab: 'Ebben a fülben mentve (modellek)',
     otherTabs: 'Más nyitott fülek',
     closedTabs: 'Bezárt fülek (30 napig megőrizve)',

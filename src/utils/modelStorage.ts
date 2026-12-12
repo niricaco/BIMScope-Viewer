@@ -379,6 +379,10 @@ export interface StorageInfo {
   /** Browser-wide usage / quota for this origin (null if the browser cannot tell). */
   usage: number | null;
   quota: number | null;
+  /** Size of the app's offline cache (program files, WASM engines); not deleted by "clear stored data". */
+  appCacheBytes: number | null;
+  /** Size of all saved models in the database, every tab and closed sessions included. */
+  dataBytes: number;
   /** Bytes of models saved by this tab, and how many models. */
   ownBytes: number;
   ownModels: number;
@@ -390,8 +394,38 @@ export interface StorageInfo {
   viewpoints: number;
 }
 
+/** Size of the Cache Storage entries the app keeps for offline use. Null when the browser has no Cache API. */
+async function measureAppCache(): Promise<number | null> {
+  try {
+    if (typeof caches === 'undefined') return null;
+    let total = 0;
+    for (const name of await caches.keys()) {
+      const cache = await caches.open(name);
+      for (const req of await cache.keys()) {
+        const res = await cache.match(req);
+        if (!res) continue;
+        const len = Number(res.headers.get('content-length'));
+        total += Number.isFinite(len) && len > 0 ? len : (await res.blob()).size;
+      }
+    }
+    return total;
+  } catch {
+    return null;
+  }
+}
+
 export async function getStorageInfo(): Promise<StorageInfo> {
-  const info: StorageInfo = { usage: null, quota: null, ownBytes: 0, ownModels: 0, otherLive: 0, closed: [], viewpoints: 0 };
+  const info: StorageInfo = {
+    usage: null,
+    quota: null,
+    appCacheBytes: await measureAppCache(),
+    dataBytes: 0,
+    ownBytes: 0,
+    ownModels: 0,
+    otherLive: 0,
+    closed: [],
+    viewpoints: 0,
+  };
   try {
     const est = await navigator.storage?.estimate?.();
     if (est) {
@@ -408,6 +442,7 @@ export async function getStorageInfo(): Promise<StorageInfo> {
       db.transaction(SESSION_STORE, 'readonly').objectStore(SESSION_STORE).getAll()
     )) as SessionRecord[];
     const counts = await countByPrefix(db);
+    for (const v of counts.values()) info.dataBytes += v.bytes;
     info.viewpoints = await reqResult(db.transaction(VIEWPOINT_STORE, 'readonly').objectStore(VIEWPOINT_STORE).count());
     db.close();
     const own = counts.get(sid);

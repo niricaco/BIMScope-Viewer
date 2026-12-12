@@ -32,12 +32,15 @@ export const StoragePanel: React.FC = () => {
       <div className="mt-2 space-y-1.5" data-testid="storage-panel">
         {info ? (
           <>
-            {info.usage !== null && (
-              <div>
-                {t.storage.browserUsage}: {formatBytes(info.usage)}
-                {info.quota ? ` / ${formatBytes(info.quota)}` : ''}
+            {info.appCacheBytes !== null && (
+              <div data-testid="app-cache-size">
+                {t.storage.appCache}: {formatBytes(info.appCacheBytes)}
               </div>
             )}
+            <div data-testid="data-size">
+              {t.storage.dataTotal}: {formatBytes(info.dataBytes)}
+            </div>
+            {info.appCacheBytes !== null && <p className="text-slate-500">{t.storage.appCacheNote}</p>}
             <div>
               {t.storage.thisTab}: {info.ownModels} × {formatBytes(info.ownBytes)}
             </div>

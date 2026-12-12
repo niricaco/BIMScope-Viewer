@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.9.2] - 2026-12-12
+
+- **Storage panel shows what clearing removes.** Browser storage is split into the offline app cache (kept, needed for offline use) and your saved models and data (what "clear stored data" removes).
+
 ## [1.9.1] - 2026-12-12
 
 ### Fixed
