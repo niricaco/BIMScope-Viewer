@@ -55,6 +55,8 @@ interface BimViewportProps {
   showGrid: boolean;
   showEdges: boolean;
   onEdgeProgress?: (pct: number | null) => void;
+  /** True when the sidebar is folded: the reopen button sits top-left, so the compass moves down. */
+  compassLowered?: boolean;
   xrayMode: boolean;
   colorByCategory: boolean;
   colorOverrideAll: boolean;
@@ -275,6 +277,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   showGrid,
   showEdges,
   onEdgeProgress,
+  compassLowered = false,
   xrayMode,
   colorByCategory,
   colorOverrideAll,
@@ -2895,6 +2898,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       {compass.length === 3 && (
         <ViewCompass
           axes={compass}
+          lowered={compassLowered}
           onView={(dir) => sceneRefs.current?.applyCameraCommand({ type: 'view-dir', dir })}
         />
       )}

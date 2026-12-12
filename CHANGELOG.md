@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.18.4] - 2026-12-12
+
+- **Compass clears the reopen button.** With the sidebar folded, the view compass moves below the "Files" button in the top-left corner.
+
 ## [1.18.3] - 2026-12-12
 
 ### Changed

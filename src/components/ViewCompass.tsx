@@ -58,11 +58,13 @@ const COL = { X: "#f87171", Y: "#4ade80", Z: "#60a5fa" } as Record<
 
 interface Props {
   axes: CompassAxis[];
+  /** Move below the reopen-sidebar button when the sidebar is folded. */
+  lowered?: boolean;
   /** Direction from the target towards the camera, in three.js world coordinates. */
   onView: (dir: V3) => void;
 }
 
-export function ViewCompass({ axes, onView }: Props) {
+export function ViewCompass({ axes, onView, lowered = false }: Props) {
   const { t } = useTranslation();
   const [style, setStyle] = useState<CompassStyle>(() => readCompassStyle());
   const ax = axes.find((a) => a.k === "X")!;
@@ -331,7 +333,7 @@ export function ViewCompass({ axes, onView }: Props) {
 
   return (
     <div
-      className="absolute top-3 left-3 z-10 pointer-events-none"
+      className={`absolute ${lowered ? 'top-16' : 'top-3'} left-3 z-10 pointer-events-none`}
       data-testid="view-compass"
       data-style={style}
     >

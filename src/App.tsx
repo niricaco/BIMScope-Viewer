@@ -1667,6 +1667,7 @@ export default function App() {
             showGrid={showGrid}
             showEdges={showEdges}
             onEdgeProgress={setEdgeProgress}
+            compassLowered={!inspectorOpen}
             xrayMode={xrayMode}
             colorByCategory={colorByCategory}
             colorOverrideAll={colorOverrideAll}
