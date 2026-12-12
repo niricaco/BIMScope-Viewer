@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clusterStrays, coreLimits, inlierBox } from '../../src/engine/robustBounds';
+import { analyseBody, clusterStrays, coreLimits, inlierBox } from '../../src/engine/robustBounds';
 
 function grid(n: number): Float32Array {
   const a = new Float32Array(n * 3);
@@ -44,5 +44,33 @@ describe('robust bounds', () => {
     expect(clusters).toHaveLength(2);
     expect(clusters[0].count).toBe(2);
     expect(clusters[0].layers).toEqual([0]);
+  });
+  it('finds the dense main body even when a sizeable far cluster exists (percentiles would fail)', () => {
+    const main = grid(5000); // ~1000 x 500 units
+    const far = new Float32Array(900 * 3); // 15% of all points, ~700 km away
+    for (let i = 0; i < 900; i++) far.set([6.8e8 + (i % 30) * 10, 0, 6.8e8 + Math.floor(i / 30) * 10], i * 3);
+    const all = new Float32Array(main.length + far.length);
+    all.set(main);
+    all.set(far, main.length);
+    const body = analyseBody([{ positions: all }])!;
+    expect(body.limits.max[0]).toBeLessThan(2000);
+    expect(body.strays).toHaveLength(1);
+    expect(body.strays[0].count).toBe(900);
+    expect(body.groups).toBe(2);
+  });
+  it('keeps neighbouring buildings of one plan together', () => {
+    const a = grid(3000);
+    const b = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i += 3) {
+      b[i] = a[i] + 1500;
+      b[i + 1] = a[i + 1];
+      b[i + 2] = a[i + 2];
+    }
+    const all = new Float32Array(a.length * 2);
+    all.set(a);
+    all.set(b, a.length);
+    const body = analyseBody([{ positions: all }])!;
+    expect(body.strays).toHaveLength(0);
+    expect(body.limits.max[0]).toBeGreaterThan(2400);
   });
 });

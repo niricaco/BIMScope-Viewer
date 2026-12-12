@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { defaultCategoryHex } from '../utils/categoryColors';
 import { StoragePanel } from './StoragePanel';
+import { DiagnosticsButton } from './DiagnosticsButton';
 import { ClashGroupsEditor } from './ClashGroupsEditor';
 import type { ClashGroupConfig } from '../utils/clashGroups';
 import {
@@ -540,6 +541,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </div>
                     </div>
+                    {m.diagnostics && <DiagnosticsButton model={m} />}
                     {m.strayGroups && m.strayGroups.length > 0 && (
                         <div className="mt-2 rounded-md border border-red-500/40 bg-red-500/[0.06] px-2.5 py-2 space-y-1.5" data-testid="stray-groups">
                           <div className="text-[11px] font-semibold text-red-300">

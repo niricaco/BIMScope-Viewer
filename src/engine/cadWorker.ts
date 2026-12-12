@@ -24,6 +24,22 @@ export interface CadTextItem {
   rgb: [number, number, number];
 }
 
+export interface CadFileDiag {
+  /** Model-space entity count per type (top level, before block expansion). */
+  typeCounts: Record<string, number>;
+  /** Line segments produced per entity type (after block expansion). */
+  segmentsByType: Record<string, number>;
+  insertCount: number;
+  blockCount: number;
+  blockEntityTotal: number;
+  paperSpaceEntities: number;
+  layerCount: number;
+  hiddenLayerCount: number;
+  textItems: number;
+  pointCount: number;
+  header: { insUnits?: number; extMin?: unknown; extMax?: unknown; limMin?: unknown; limMax?: unknown; pdSize?: number };
+}
+
 export interface CadLayerResult {
   name: string;
   /** Vertex pairs, Y-up three.js coordinates in drawing units: (x, z, -y) of the CAD point. */
@@ -43,6 +59,8 @@ export type CadWorkerResponse =
       skipped: Record<string, number>;
       /** True when the drawing exceeded the segment limit and the rest was dropped. */
       truncated: boolean;
+      /** Structure statistics of the file (no names or text content), for the diagnostics report. */
+      diag: CadFileDiag;
     }
   | { type: 'error'; message: string };
 
@@ -217,6 +235,7 @@ async function convert(req: CadWorkerRequest) {
 
   const layers = new Map<string, LayerBuf>();
   let currentType = '';
+  const segmentsByType: Record<string, number> = {};
   const ext = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const getBuf = (layer: string): LayerBuf => {
     let b = layers.get(layer);
@@ -262,6 +281,7 @@ async function convert(req: CadWorkerRequest) {
     const bl = rgb[2] / 255;
     buf.col.push6(r, g, bl, r, g, bl);
     segmentCount++;
+    segmentsByType[currentType] = (segmentsByType[currentType] ?? 0) + 1;
   };
 
   const polyline = (layer: string, rgb: [number, number, number], m: Mat, pts: Vec3[], closed: boolean) => {
@@ -670,8 +690,10 @@ async function convert(req: CadWorkerRequest) {
   };
 
   const modelEntities = db.entities ?? [];
+  const typeCounts: Record<string, number> = {};
   for (const e of modelEntities) {
     entityCount++;
+    typeCounts[e.type] = (typeCounts[e.type] ?? 0) + 1;
     process(e, ident(), { depth: 0 });
   }
 
@@ -697,9 +719,36 @@ async function convert(req: CadWorkerRequest) {
     out.push({ name, positions, colors, texts: buf.texts });
     transfer.push(positions.buffer, colors.buffer);
   }
-  const header = db.header as unknown as { INSUNITS?: number } | undefined;
+  const header = db.header as unknown as Record<string, unknown> | undefined;
+  let blockEntityTotal = 0;
+  let paperSpaceEntities = 0;
+  for (const b of db.tables?.BLOCK_RECORD?.entries ?? []) {
+    const n = b.entities?.length ?? 0;
+    if (b.name?.startsWith('*Paper_Space')) paperSpaceEntities += n;
+    else if (b.name && !b.name.startsWith('*Model_Space')) blockEntityTotal += n;
+  }
+  const diag: CadFileDiag = {
+    typeCounts,
+    segmentsByType,
+    insertCount: typeCounts['INSERT'] ?? 0,
+    blockCount: blocks.size,
+    blockEntityTotal,
+    paperSpaceEntities,
+    layerCount: layerInfo.size,
+    hiddenLayerCount: Array.from(layerInfo.values()).filter((l) => l.hidden).length,
+    textItems: textCount,
+    pointCount: pointList.length,
+    header: {
+      insUnits: header?.INSUNITS as number | undefined,
+      extMin: header?.EXTMIN,
+      extMax: header?.EXTMAX,
+      limMin: header?.LIMMIN,
+      limMax: header?.LIMMAX,
+      pdSize: header?.PDSIZE as number | undefined,
+    },
+  };
   post(
-    { type: 'done', layers: out, insUnits: header?.INSUNITS ?? 0, entityCount, skipped, truncated },
+    { type: 'done', layers: out, insUnits: (header?.INSUNITS as number | undefined) ?? 0, entityCount, skipped, truncated, diag },
     transfer
   );
 }

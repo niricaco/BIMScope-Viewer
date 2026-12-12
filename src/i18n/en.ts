@@ -235,6 +235,13 @@ export const en = {
     gpuBatches: 'Building GPU geometry batches...',
     assembleView: 'Assembling 3D view...',
   },
+  diagnostics: {
+    copy: 'Copy diagnostics',
+    copied: 'Copied!',
+    downloaded: 'Saved as file',
+    names: 'include layer names',
+    hint: 'Copies counts, extents and cluster sizes of this drawing (no text content) for a bug report',
+  },
   stray: {
     label: 'Distant objects',
     jump: 'Jump to these objects',

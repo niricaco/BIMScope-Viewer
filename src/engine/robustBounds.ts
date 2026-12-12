@@ -179,3 +179,162 @@ export function clusterStrays(inputs: BoundsInput[], limits: CoreLimits, max = 1
   }
   return Array.from(groups.values()).sort((a, b) => b.count - a.count).slice(0, max);
 }
+
+export interface BodyAnalysis {
+  /** Limits of the main body (box around the densest group of points). */
+  limits: CoreLimits;
+  /** Groups of points separated from the main body, largest first. */
+  strays: StrayCluster[];
+  /** Number of density groups found (main body included). */
+  groups: number;
+}
+
+/**
+ * Density based "main body": points are binned into a coarse 3D grid over their whole extent, neighbouring
+ * occupied cells form groups, and the group with the most points is the main body. Groups lying within
+ * about one body size of it are merged in (a plan made of several buildings stays whole); everything else
+ * is reported as a stray group. Works also when stray objects are many (a percentile cut would fail).
+ */
+export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis | null {
+  const gmin = [Infinity, Infinity, Infinity];
+  const gmax = [-Infinity, -Infinity, -Infinity];
+  let total = 0;
+  const each = (fn: (x: number, y: number, z: number, layer: number) => void) => {
+    inputs.forEach((inp, li) => {
+      const p = inp.positions;
+      for (let i = 0; i + 2 < p.length; i += 3) fn(p[i], p[i + 1], p[i + 2], li);
+      const e = inp.extra ?? [];
+      for (let i = 0; i + 2 < e.length; i += 3) fn(e[i], e[i + 1], e[i + 2], li);
+    });
+  };
+  each((x, y, z) => {
+    if (!Number.isFinite(x + y + z)) return;
+    total++;
+    if (x < gmin[0]) gmin[0] = x;
+    if (y < gmin[1]) gmin[1] = y;
+    if (z < gmin[2]) gmin[2] = z;
+    if (x > gmax[0]) gmax[0] = x;
+    if (y > gmax[1]) gmax[1] = y;
+    if (z > gmax[2]) gmax[2] = z;
+  });
+  if (total === 0) return null;
+  const span = Math.max(gmax[0] - gmin[0], gmax[1] - gmin[1], gmax[2] - gmin[2], 1e-9);
+  const cell = span / 128;
+
+  type Cell = { ix: number; iy: number; iz: number; min: number[]; max: number[]; count: number; layers: Set<number> };
+  const cells = new Map<string, Cell>();
+  each((x, y, z, layer) => {
+    if (!Number.isFinite(x + y + z)) return;
+    const ix = Math.min(127, Math.floor((x - gmin[0]) / cell));
+    const iy = Math.min(127, Math.floor((y - gmin[1]) / cell));
+    const iz = Math.min(127, Math.floor((z - gmin[2]) / cell));
+    const key = `${ix},${iy},${iz}`;
+    let c = cells.get(key);
+    if (!c) {
+      c = { ix, iy, iz, min: [x, y, z], max: [x, y, z], count: 0, layers: new Set() };
+      cells.set(key, c);
+    }
+    c.count++;
+    c.layers.add(layer);
+    if (x < c.min[0]) c.min[0] = x;
+    if (y < c.min[1]) c.min[1] = y;
+    if (z < c.min[2]) c.min[2] = z;
+    if (x > c.max[0]) c.max[0] = x;
+    if (y > c.max[1]) c.max[1] = y;
+    if (z > c.max[2]) c.max[2] = z;
+  });
+
+  // connected groups of occupied cells
+  const keyOf = (c: Cell) => `${c.ix},${c.iy},${c.iz}`;
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let r = k;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(k, r);
+    return r;
+  };
+  for (const c of cells.values()) parent.set(keyOf(c), keyOf(c));
+  for (const c of cells.values()) {
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const nk = `${c.ix + dx},${c.iy + dy},${c.iz + dz}`;
+          if (cells.has(nk)) parent.set(find(keyOf(c)), find(nk));
+        }
+  }
+  type Group = StrayCluster;
+  const groupMap = new Map<string, Group>();
+  for (const c of cells.values()) {
+    const r = find(keyOf(c));
+    let g = groupMap.get(r);
+    if (!g) {
+      g = { min: [c.min[0], c.min[1], c.min[2]], max: [c.max[0], c.max[1], c.max[2]], count: 0, layers: [] };
+      groupMap.set(r, g);
+    }
+    g.count += c.count;
+    for (let k = 0; k < 3; k++) {
+      g.min[k] = Math.min(g.min[k], c.min[k]);
+      g.max[k] = Math.max(g.max[k], c.max[k]);
+    }
+    for (const l of c.layers) if (!g.layers.includes(l)) g.layers.push(l);
+  }
+  const groups = Array.from(groupMap.values()).sort((a, b) => b.count - a.count);
+  const main = groups[0];
+  const rest = groups.slice(1);
+  const gap = (a: Group, b: Group) => {
+    let s = 0;
+    for (let k = 0; k < 3; k++) {
+      const d = Math.max(0, a.min[k] - b.max[k], b.min[k] - a.max[k]);
+      s += d * d;
+    }
+    return Math.sqrt(s);
+  };
+  const diag = (g: Group) => Math.hypot(g.max[0] - g.min[0], g.max[1] - g.min[1], g.max[2] - g.min[2]);
+  // merge groups close to the main body (within about its own size), repeat until stable
+  let changed = true;
+  const strays: Group[] = [];
+  let pending = rest;
+  while (changed) {
+    changed = false;
+    const reach = Math.max(diag(main), cell * 4);
+    const next: Group[] = [];
+    for (const g of pending) {
+      if (gap(main, g) <= reach) {
+        main.count += g.count;
+        for (let k = 0; k < 3; k++) {
+          main.min[k] = Math.min(main.min[k], g.min[k]);
+          main.max[k] = Math.max(main.max[k], g.max[k]);
+        }
+        for (const l of g.layers) if (!main.layers.includes(l)) main.layers.push(l);
+        changed = true;
+      } else next.push(g);
+    }
+    pending = next;
+  }
+  // far groups that are close to each other form one stray group
+  pending.sort((a, b) => b.count - a.count);
+  for (const g of pending) {
+    const near = strays.find((s) => gap(s, g) <= Math.max(diag(s), diag(g), cell * 4));
+    if (near) {
+      near.count += g.count;
+      for (let k = 0; k < 3; k++) {
+        near.min[k] = Math.min(near.min[k], g.min[k]);
+        near.max[k] = Math.max(near.max[k], g.max[k]);
+      }
+      for (const l of g.layers) if (!near.layers.includes(l)) near.layers.push(l);
+    } else strays.push({ ...g, min: [...g.min] as [number, number, number], max: [...g.max] as [number, number, number], layers: [...g.layers] });
+  }
+  strays.sort((a, b) => b.count - a.count);
+  const outliers = strays.reduce((n, s) => n + s.count, 0);
+  const pad = 0.001 * Math.max(diag(main), 1e-9);
+  return {
+    limits: {
+      min: [main.min[0] - pad, main.min[1] - pad, main.min[2] - pad],
+      max: [main.max[0] + pad, main.max[1] + pad, main.max[2] + pad],
+      total,
+      outliers,
+    },
+    strays: strays.slice(0, maxStrays),
+    groups: groups.length,
+  };
+}

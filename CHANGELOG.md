@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.10.1] - 2026-12-12
+
+### Fixed
+- The main body of a drawing is now found by density (coarse 3D grid, largest group of points) instead of percentiles. A drawing with a sizeable far-away cluster (more than 0.5% of the points, e.g. a second sheet or a moved part) is framed on its densest part and the far groups are marked, where the percentile cut found nothing and the view stayed 686 km wide. Neighbouring buildings of one plan stay together.
+
+### Added
+- "Copy diagnostics" button for every CAD drawing (Models tab): copies counts, extents, percentiles, a 16x16 density grid, cluster list and header values as JSON for bug reports. No text content; layer names only if the checkbox is ticked.
+
 ## [1.10.0] - 2026-12-12
 
 ### Changed

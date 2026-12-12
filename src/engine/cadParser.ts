@@ -5,7 +5,9 @@ import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildTextMesh } from './cadText';
-import { clusterStrays, coreLimits, inlierBox } from './robustBounds';
+import { analyseBody, inlierBox } from './robustBounds';
+import { buildCadDiagnostics } from './cadDiagnostics';
+import { buildLabel } from '../buildInfo';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
 // Drawing units ($INSUNITS) -> metres
@@ -90,7 +92,8 @@ export async function parseCadFile(
   // Unit scale: $INSUNITS, or a size heuristic when the drawing is unitless
   // Framing is based on the main body of the drawing: a few stray far-away objects must not shrink it to a speck
   const textPoints = (l: (typeof result.layers)[number]) => l.texts.flatMap((t) => t.o as number[]);
-  const limits = coreLimits(result.layers.map((l) => ({ positions: l.positions, extra: textPoints(l) })));
+  const body = analyseBody(result.layers.map((l) => ({ positions: l.positions, extra: textPoints(l) })));
+  const limits = body?.limits ?? null;
   const raw = new THREE.Box3();
   if (limits) {
     for (const l of result.layers) {
@@ -191,8 +194,7 @@ export async function parseCadFile(
 
   const strayGroups: StrayGroup[] = [];
   if (limits && limits.outliers > 0) {
-    const inputs = result.layers.map((l) => ({ positions: l.positions, extra: textPoints(l) }));
-    clusterStrays(inputs, limits).forEach((c, i) => {
+    (body?.strays ?? []).forEach((c, i) => {
       const box = new THREE.Box3(new THREE.Vector3(...c.min), new THREE.Vector3(...c.max));
       box.min.multiplyScalar(unit).add(appliedOffset);
       box.max.multiplyScalar(unit).add(appliedOffset);
@@ -217,6 +219,18 @@ export async function parseCadFile(
     elements,
     types,
     strayGroups,
+    diagnostics: (includeNames: boolean) =>
+      buildCadDiagnostics({
+        version: buildLabel,
+        fileName,
+        fileBytes: buffer.byteLength,
+        layers: result.layers,
+        diag: result.diag,
+        insUnits: result.insUnits,
+        unit,
+        body,
+        includeNames,
+      }),
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };

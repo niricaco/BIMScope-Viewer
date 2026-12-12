@@ -98,6 +98,8 @@ export interface LoadedIfcModel {
   types: string[];
   /** Far-away object groups found in a CAD drawing (marked in red in the viewport). */
   strayGroups?: StrayGroup[];
+  /** Structure report of a CAD drawing (counts and extents only), copied from the Models tab for bug reports. */
+  diagnostics?: (includeNames: boolean) => unknown;
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;

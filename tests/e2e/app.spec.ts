@@ -383,3 +383,16 @@ test('stray far-away objects stay in the drawing, are marked, and can be jumped 
   await page.getByTestId('stray-groups').getByRole('button').first().click();
   await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
 });
+
+test('diagnostics of a drawing can be copied without names or text', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
+  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await page.getByTestId('copy-diagnostics').click();
+  const text = await page.evaluate(() => navigator.clipboard.readText());
+  const d = JSON.parse(text);
+  expect(d.counts.typeCounts.TEXT).toBe(1);
+  expect(d.file.name).toBe('(hidden)');
+  expect(text).not.toContain('ROOM 101');
+  expect(text).not.toContain('PLAN');
+});

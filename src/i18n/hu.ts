@@ -235,6 +235,13 @@ export const hu = {
     gpuBatches: 'GPU geometria-kötegek építése...',
     assembleView: '3D nézet összeállítása...',
   },
+  diagnostics: {
+    copy: 'Diagnosztika másolása',
+    copied: 'Másolva!',
+    downloaded: 'Fájlként mentve',
+    names: 'rétegnevekkel',
+    hint: 'A rajz darabszámait, kiterjedését és csoportméreteit másolja (szöveges tartalom nélkül) hibajelentéshez',
+  },
   stray: {
     label: 'Távoli objektumok',
     jump: 'Ugrás ezekhez az objektumokhoz',
