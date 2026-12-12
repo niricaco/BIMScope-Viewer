@@ -1,22 +1,27 @@
 import React, { useState } from 'react';
 import { useTranslation } from '../i18n/useTranslation';
+import { formatDistance } from '../utils/units';
+import type { UnitSystem } from '../types/bim';
 
 interface Props {
   /** Current real-world scale denominator (paper = 1). */
   ratio: number;
   /** Length of the latest measurement in metres, for calibration. */
   lastMeasured: number | null;
-  imperial: boolean;
+  /** The unit selected in the header: the real length is typed and shown in it. */
+  unit: UnitSystem;
   onApply: (ratio: number) => void;
+  /** Moves the PDF to the document panel. */
+  onOpenAsDocument?: () => void;
 }
 
 /** Scale of a PDF drawing: type a ratio (1:50) or calibrate from a measured known distance. */
-export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, imperial, onApply }) => {
+export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, unit, onApply, onOpenAsDocument }) => {
   const { t } = useTranslation();
   const [value, setValue] = useState(String(Math.round(ratio * 1000) / 1000));
   const [actual, setActual] = useState('');
-  const unitLabel = imperial ? 'ft' : 'm';
-  const toMetres = (v: number) => (imperial ? v * 0.3048 : v);
+  const unitLabel = unit;
+  const toMetres = (v: number) => v * { m: 1, cm: 0.01, mm: 0.001, ft: 0.3048, in: 0.0254 }[unit];
   const parse = (s: string) => parseFloat(s.replace(',', '.'));
   const inputCls = 'w-20 px-1.5 py-1 rounded bg-[#0E1116] border border-white/10 text-xs font-mono text-slate-100';
   const btnCls = 'px-2 py-1 rounded bg-sky-500 hover:bg-sky-400 text-slate-950 text-[11px] font-semibold disabled:opacity-40';
@@ -31,8 +36,23 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, imperial, o
         </button>
       </div>
       <div className="text-[10px] text-slate-400 leading-snug">{t.pdfScale.hint}</div>
+      {onOpenAsDocument && (
+        <button
+          className="text-[11px] text-sky-300 hover:text-sky-200 underline underline-offset-2"
+          title={t.docs.asDocumentHint}
+          onClick={onOpenAsDocument}
+          data-testid="open-as-document"
+        >
+          {t.docs.asDocument}
+        </button>
+      )}
       {lastMeasured !== null && (
+        <div className="space-y-1.5">
+        <div className="text-[10px] text-slate-400">
+          {t.pdfScale.lastMeasured}: <span className="font-mono text-slate-200">{formatDistance(lastMeasured, unit)}</span>
+        </div>
         <div className="flex items-center gap-1.5 text-xs text-slate-300">
+          <span className="text-[10px] text-slate-400 whitespace-nowrap">{t.pdfScale.actualIs}</span>
           <input aria-label={t.pdfScale.actual} placeholder={t.pdfScale.actual} className={inputCls} value={actual} onChange={(e) => setActual(e.target.value)} />
           <span>{unitLabel}</span>
           <button
@@ -42,6 +62,7 @@ export const ScaleControl: React.FC<Props> = ({ ratio, lastMeasured, imperial, o
           >
             {t.pdfScale.calibrate}
           </button>
+        </div>
         </div>
       )}
     </div>

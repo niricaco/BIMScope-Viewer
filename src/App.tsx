@@ -2,13 +2,7 @@ import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabe
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
-import {
-  FilePlus2,
-  Keyboard,
-  PanelLeftOpen,
-  WifiOff,
-  X,
-} from 'lucide-react';
+import { FilePlus2, Keyboard, PanelLeftOpen, WifiOff, X } from 'lucide-react';
 import { PWAInstallButton } from './components/PWAInstallButton';
 import { BimViewport, CameraCommand, formatDistance } from './components/BimViewport';
 import { BottomDock } from './components/BottomDock';
@@ -23,7 +17,8 @@ import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
-import { parsePdfFile } from './engine/pdfParser';
+import { classifyPdf, parsePdfFile } from './engine/pdfParser';
+import { DocPanel, DocItem, DOC_DEFAULT_WIDTH, clampDocWidth } from './components/DocPanel';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
@@ -44,6 +39,7 @@ import {
 } from './types/bim';
 import {
   clearSavedWorkspaceModels,
+  DOC_FILE_PREFIX,
   getWorkspaceMode,
   loadSavedWorkspaceModels,
   removeSavedWorkspaceModel,
@@ -93,9 +89,7 @@ export default function App() {
   });
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isDraggingFiles, setIsDraggingFiles] = useState(false);
-  const [isOnline, setIsOnline] = useState(
-    typeof navigator !== 'undefined' ? navigator.onLine : true
-  );
+  const [isOnline, setIsOnline] = useState(typeof navigator !== 'undefined' ? navigator.onLine : true);
 
   useEffect(() => {
     const onOnline = () => setIsOnline(true);
@@ -136,7 +130,46 @@ export default function App() {
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
   const [axisAligned, setAxisAligned] = useState(false);
+  // Document panel (text PDFs next to the 3D view)
+  const [docs, setDocs] = useState<DocItem[]>([]);
+  const [activeDocId, setActiveDocId] = useState<string | null>(null);
+  const [docOpen, setDocOpen] = useState(false);
+  const [docNotice, setDocNotice] = useState(false);
+  const [docWidth, setDocWidth] = useState<number>(() => {
+    try {
+      const v = parseInt(localStorage.getItem('kubiro_doc_width') ?? '', 10);
+      return v > 0 ? clampDocWidth(v) : DOC_DEFAULT_WIDTH;
+    } catch {
+      return DOC_DEFAULT_WIDTH;
+    }
+  });
+  const commitDocWidth = (w: number) => {
+    const c = clampDocWidth(w);
+    setDocWidth(c);
+    try {
+      localStorage.setItem('kubiro_doc_width', String(c));
+    } catch {
+      // not remembered
+    }
+  };
+  const addDoc = (fileName: string, buffer: Uint8Array) => {
+    const id = `doc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+    setDocs((prev) => [...prev, { id, fileName, buffer }]);
+    setActiveDocId(id);
+    setDocOpen(true);
+    return id;
+  };
+  const closeDoc = (id: string) => {
+    setDocs((prev) => prev.filter((d) => d.id !== id));
+    setActiveDocId((cur) => (cur === id ? null : cur));
+    void removeSavedWorkspaceModel(id);
+  };
   const [rotateLock, setRotateLock] = useState(false);
+  // the lock belongs to the axis-aligned view it was set in: leaving that view (3D button, ...) releases it, so
+  // rotating by hand into a top view later does not lock again
+  useEffect(() => {
+    if (!axisAligned && rotateLock) setRotateLock(false);
+  }, [axisAligned, rotateLock]);
   const [unitSystem, setUnitSystemState] = useState<UnitSystem>(() => readUnitSystem());
   const setUnitSystem = (u: UnitSystem) => {
     setUnitSystemState(u);
@@ -191,7 +224,10 @@ export default function App() {
     setMeasureLabelSize(px);
     writeMeasureLabelSize(px);
   };
-  const [flashMeasure, setFlashMeasure] = useState<{ id: string; n: number } | null>(null);
+  const [flashMeasure, setFlashMeasure] = useState<{
+    id: string;
+    n: number;
+  } | null>(null);
   // far-away clusters ("sheets") of CAD drawings: which one is active per model (missing = main drawing)
   const [activeSheets, setActiveSheets] = useState<Record<string, string | null>>({});
   const [showMeasureLabels, setShowMeasureLabels] = useState<boolean>(() => {
@@ -233,8 +269,12 @@ export default function App() {
       // ignore
     }
   }, [clashMode, clashGroupConfig]);
-  const [clashTargetA, setClashTargetA] = useState<ClashTargetFilter>({ kind: 'all' });
-  const [clashTargetB, setClashTargetB] = useState<ClashTargetFilter>({ kind: 'all' });
+  const [clashTargetA, setClashTargetA] = useState<ClashTargetFilter>({
+    kind: 'all',
+  });
+  const [clashTargetB, setClashTargetB] = useState<ClashTargetFilter>({
+    kind: 'all',
+  });
   const [clashToleranceMm, setClashToleranceMm] = useState(0);
   const [clashVisibleOnly, setClashVisibleOnly] = useState(true);
   const [isolateClashes, setIsolateClashes] = useState(false);
@@ -245,20 +285,22 @@ export default function App() {
   // Saved viewpoints (IndexedDB, same database as the workspace models)
   const [viewpoints, setViewpoints] = useState<SavedViewpoint[]>([]);
   const cameraStateGetterRef = useRef<
-    (() => { position: [number, number, number]; target: [number, number, number] }) | null
+    | (() => {
+        position: [number, number, number];
+        target: [number, number, number];
+      })
+    | null
   >(null);
 
   useEffect(() => {
     void loadViewpoints().then(setViewpoints);
   }, []);
 
-  const issueCameraCommand = useCallback(
-    (cmd: Omit<CameraCommand, 'seq'>) => {
-      setCameraCommand({ ...cmd, seq: Date.now() + Math.random() });
-    },
-    []
-  );
+  const issueCameraCommand = useCallback((cmd: Omit<CameraCommand, 'seq'>) => {
+    setCameraCommand({ ...cmd, seq: Date.now() + Math.random() });
+  }, []);
 
+  const docInputRef = useRef<HTMLInputElement | null>(null);
   const loadEpochRef = useRef(0);
   const loadFilesBuffers = useCallback(
     async (
@@ -267,11 +309,13 @@ export default function App() {
         file?: File;
         buffer?: Uint8Array;
         storageId?: string;
+        /** PDF only: skip the document/drawing detection and open as a drawing. */
+        asDrawing?: boolean;
       }[],
       resetExisting = false,
       persistAction: 'none' | 'replace' | 'append' = 'none',
       /** Start-up loads pass the epoch they began in; a later user load makes them stale and they are dropped. */
-      epoch?: number
+      epoch?: number,
     ) => {
       if (epoch === undefined) loadEpochRef.current++;
       setErrorMsg(null);
@@ -288,9 +332,10 @@ export default function App() {
       let anyPersisted = false;
 
       for (let i = 0; i < entries.length; i++) {
+        // a start-up load that the user's own file replaced stops here (no stale loading screen over the UI)
+        if (epoch !== undefined && epoch !== loadEpochRef.current) break;
         const entry = entries[i];
-        const filePrefix =
-          entries.length > 1 ? `(${i + 1}/${entries.length}) ` : '';
+        const filePrefix = entries.length > 1 ? `(${i + 1}/${entries.length}) ` : '';
         const title = `${filePrefix}${entry.fileName}`;
 
         try {
@@ -335,7 +380,7 @@ export default function App() {
                   percent: p.percent,
                 });
               },
-              lang
+              lang,
             );
             model = res.model;
             modelOffset = res.modelOffset;
@@ -353,13 +398,22 @@ export default function App() {
               sharedOffsetRef.current,
               alignToSharedOrigin,
               lang,
-              (p) => setLoadingState({ title, stage: t.loading.extractGeom, percent: p.percent })
+              (p) =>
+                setLoadingState({
+                  title,
+                  stage: t.loading.extractGeom,
+                  percent: p.percent,
+                }),
             );
             model = res.model;
             modelOffset = res.modelOffset;
             if (res.notice) setErrorMsg(res.notice);
           } else if (/\.(stp|step|igs|iges|brep|brp)$/.test(lowerName)) {
-            setLoadingState({ title, stage: t.loading.extractGeom, percent: 20 });
+            setLoadingState({
+              title,
+              stage: t.loading.extractGeom,
+              percent: 20,
+            });
             await waitForPaint();
             const solids = await cadSolidsToObject(buf, lowerName.split('.').pop() ?? 'step');
             const res = await parseMeshFile(
@@ -369,13 +423,24 @@ export default function App() {
               sharedOffsetRef.current,
               alignToSharedOrigin,
               lang,
-              { object: solids }
+              { object: solids },
             );
             model = res.model;
+            model.fileSize = buf.byteLength; // the converter got an empty buffer
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
           } else if (lowerName.endsWith('.pdf')) {
-            setLoadingState({ title, stage: t.loading.extractGeom, percent: 15 });
+            if (!entry.asDrawing && (await classifyPdf(buf)) === 'document') {
+              // mostly text: it goes to the document panel, not into the 3D view
+              addDoc(entry.fileName, buf);
+              setDocNotice(true);
+              continue;
+            }
+            setLoadingState({
+              title,
+              stage: t.loading.extractGeom,
+              percent: 15,
+            });
             await waitForPaint();
             const pages = await parsePdfFile(
               buf,
@@ -384,7 +449,12 @@ export default function App() {
               sharedOffsetRef.current,
               alignToSharedOrigin,
               lang,
-              (percent) => setLoadingState({ title, stage: t.loading.extractGeom, percent })
+              (percent) =>
+                setLoadingState({
+                  title,
+                  stage: t.loading.extractGeom,
+                  percent,
+                }),
             );
             model = pages[0].model;
             modelOffset = pages[0].modelOffset;
@@ -407,9 +477,12 @@ export default function App() {
               sharedOffsetRef.current,
               alignToSharedOrigin,
               lang,
-              { loaderExt: 'glb' }
+              {
+                loaderExt: 'glb',
+              },
             );
             model = res.model;
+            model.fileSize = buf.byteLength;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
           } else {
@@ -425,7 +498,7 @@ export default function App() {
               baseIndex + i,
               sharedOffsetRef.current,
               alignToSharedOrigin,
-              lang
+              lang,
             );
             model = res.model;
             modelOffset = res.modelOffset;
@@ -456,7 +529,7 @@ export default function App() {
                   addedAt: Date.now() + i,
                 },
               ],
-              false
+              false,
             );
             if (ok) anyPersisted = true;
           }
@@ -466,11 +539,7 @@ export default function App() {
           }
           newlyLoaded.push(model);
         } catch (err) {
-          setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : `${t.error.parseFailed} ${entry.fileName}`
-          );
+          setErrorMsg(err instanceof Error ? err.message : `${t.error.parseFailed} ${entry.fileName}`);
         }
       }
 
@@ -577,11 +646,11 @@ export default function App() {
       if (!pendingRestoreRef.current?.camera) {
         setTimeout(() => {
           // A flat 2D drawing is framed from above, everything else in the isometric view
-          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso' });
+          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso', refit: true });
         }, 60);
       }
     },
-    [alignToSharedOrigin, issueCameraCommand, models.length, t]
+    [alignToSharedOrigin, issueCameraCommand, models.length, t],
   );
 
   const handleLoadDemoModels = useCallback(async () => {
@@ -603,11 +672,21 @@ export default function App() {
       setHiddenTypes(new Set(s.hiddenTypes));
       setHiddenStoreys(new Set(s.hiddenStoreys));
       if (s.hiddenModels.length > 0) {
-        setModels((prev) => prev.map((m) => ({ ...m, visible: !s.hiddenModels.includes(m.fileName) })));
+        setModels((prev) =>
+          prev.map((m) => ({
+            ...m,
+            visible: !s.hiddenModels.includes(m.fileName),
+          })),
+        );
       }
       if (Object.keys(s.categoryColors).length > 0) setCategoryColors(s.categoryColors);
       pendingSelectionRef.current = s.selection;
-      if (s.camera) issueCameraCommand({ type: 'viewpoint', position: s.camera.position, target: s.camera.target });
+      if (s.camera)
+        issueCameraCommand({
+          type: 'viewpoint',
+          position: s.camera.position,
+          target: s.camera.target,
+        });
     }
     stateSaveReadyRef.current = true;
   }
@@ -620,6 +699,20 @@ export default function App() {
         const mode = getWorkspaceMode();
         workspaceModeRef.current = mode;
 
+        const savedAll = await loadSavedWorkspaceModels();
+        const savedDocs = savedAll.filter((s2) => s2.fileName.startsWith(DOC_FILE_PREFIX));
+        if (savedDocs.length > 0 && active) {
+          setDocs(
+            savedDocs.map((d) => ({
+              id: d.id,
+              fileName: d.fileName.slice(DOC_FILE_PREFIX.length),
+              buffer: d.buffer,
+            })),
+          );
+          setActiveDocId(savedDocs[0].id);
+          setDocOpen(true);
+        }
+
         if (mode === 'custom') {
           setLoadingState({
             title: t.loading.restoring,
@@ -627,7 +720,7 @@ export default function App() {
             percent: 10,
           });
           await waitForPaint();
-          const saved = await loadSavedWorkspaceModels();
+          const saved = savedAll.filter((s2) => !s2.fileName.startsWith(DOC_FILE_PREFIX));
           if (!active) return;
           if (saved.length > 0) {
             await loadFilesBuffers(
@@ -638,7 +731,7 @@ export default function App() {
               })),
               true,
               'none',
-              startEpoch
+              startEpoch,
             );
           } else {
             setLoadingState(null);
@@ -719,9 +812,23 @@ export default function App() {
   useEffect(() => {
     scheduleStateSave();
   }, [
-    scheduleStateSave, navMode, walkSpeed, sectionEnabled, sectionPlanes, hiddenTypes, hiddenStoreys, models,
-    xrayMode, colorByCategory, colorOverrideAll, categoryColors, showGrid, activeTab, inspectorOpen,
-    dockCollapsed, selectedElement,
+    scheduleStateSave,
+    navMode,
+    walkSpeed,
+    sectionEnabled,
+    sectionPlanes,
+    hiddenTypes,
+    hiddenStoreys,
+    models,
+    xrayMode,
+    colorByCategory,
+    colorOverrideAll,
+    categoryColors,
+    showGrid,
+    activeTab,
+    inspectorOpen,
+    dockCollapsed,
+    selectedElement,
   ]);
   useEffect(() => {
     // camera moves do not change React state: save after the user stops moving it
@@ -745,9 +852,7 @@ export default function App() {
       const filesArray = Array.from(fileList);
 
       const proprietaryExts = ['.nwd', '.nwc', '.rvt'];
-      const hasProprietary = filesArray.some((f) =>
-        proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext))
-      );
+      const hasProprietary = filesArray.some((f) => proprietaryExts.some((ext) => f.name.toLowerCase().endsWith(ext)));
 
       const supportedFiles = filesArray.filter((f) => {
         const lower = f.name.toLowerCase();
@@ -781,7 +886,7 @@ export default function App() {
       await loadFilesBuffers(
         supportedFiles.map((f) => ({ fileName: f.name, file: f })),
         replacingDemo,
-        replacingDemo ? 'replace' : 'append'
+        replacingDemo ? 'replace' : 'append',
       );
       if (hasProprietary) {
         setErrorMsg(t.error.proprietaryFormat);
@@ -789,7 +894,7 @@ export default function App() {
       setActiveTab('models');
       setInspectorOpen(true);
     },
-    [loadFilesBuffers, t]
+    [loadFilesBuffers, t],
   );
 
   useEffect(() => {
@@ -816,16 +921,12 @@ export default function App() {
   }, [issueCameraCommand]);
 
   const toggleModelVisibility = (modelId: string) => {
-    setModels((prev) =>
-      prev.map((m) => (m.id === modelId ? { ...m, visible: !m.visible } : m))
-    );
+    setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, visible: !m.visible } : m)));
   };
 
   const soloModel = (modelId: string) => {
     setModels((prev) => {
-      const allOthersHidden = prev.every((m) =>
-        m.id === modelId ? m.visible : !m.visible
-      );
+      const allOthersHidden = prev.every((m) => (m.id === modelId ? m.visible : !m.visible));
       return prev.map((m) => ({
         ...m,
         visible: allOthersHidden ? true : m.id === modelId,
@@ -834,25 +935,15 @@ export default function App() {
   };
 
   const changeModelOpacity = (modelId: string, opacity: number) => {
-    setModels((prev) =>
-      prev.map((m) => (m.id === modelId ? { ...m, opacity } : m))
-    );
+    setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, opacity } : m)));
   };
 
   const toggleModelTint = (modelId: string) => {
-    setModels((prev) =>
-      prev.map((m) =>
-        m.id === modelId ? { ...m, useTintColor: !m.useTintColor } : m
-      )
-    );
+    setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, useTintColor: !m.useTintColor } : m)));
   };
 
   const changeModelTintColor = (modelId: string, tintColor: string) => {
-    setModels((prev) =>
-      prev.map((m) =>
-        m.id === modelId ? { ...m, tintColor, useTintColor: true } : m
-      )
-    );
+    setModels((prev) => prev.map((m) => (m.id === modelId ? { ...m, tintColor, useTintColor: true } : m)));
   };
 
   const removeModel = (modelId: string) => {
@@ -906,9 +997,7 @@ export default function App() {
       const onRest = (p: [number, number, number]) => boxes.some((b) => b.containsPoint(new THREE.Vector3(...p)));
       setMeasurements((prev) => (rest.length === 0 ? [] : prev.filter((m) => onRest(m.p1) && onRest(m.p2))));
     }
-    setClashes((prev) =>
-      prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId)
-    );
+    setClashes((prev) => prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId));
   };
 
   const downloadModel = async (model: LoadedIfcModel) => {
@@ -961,8 +1050,7 @@ export default function App() {
       return;
     }
     const currentlyIsolated =
-      !hiddenTypes.has(ifcType) &&
-      Array.from(allTypes).every((t) => t === ifcType || hiddenTypes.has(t));
+      !hiddenTypes.has(ifcType) && Array.from(allTypes).every((t) => t === ifcType || hiddenTypes.has(t));
 
     if (currentlyIsolated) {
       setHiddenTypes(new Set());
@@ -1015,7 +1103,10 @@ export default function App() {
       name: name || `${t.inspector.defaultViewpointName} ${viewpoints.length + 1}`,
       createdAt: Date.now(),
       camera: cam,
-      section: { enabled: sectionEnabled, planes: structuredClone(sectionPlanes) },
+      section: {
+        enabled: sectionEnabled,
+        planes: structuredClone(sectionPlanes),
+      },
       hiddenTypes: Array.from(hiddenTypes),
       hiddenStoreys: Array.from(hiddenStoreys),
       hiddenModels: models.filter((m) => !m.visible).map((m) => m.fileName),
@@ -1033,9 +1124,16 @@ export default function App() {
     setHiddenTypes(new Set(vp.hiddenTypes));
     setHiddenStoreys(new Set(vp.hiddenStoreys));
     setModels((prev) =>
-      prev.map((m) => ({ ...m, visible: !vp.hiddenModels.includes(m.fileName) }))
+      prev.map((m) => ({
+        ...m,
+        visible: !vp.hiddenModels.includes(m.fileName),
+      })),
     );
-    issueCameraCommand({ type: 'viewpoint', position: vp.camera.position, target: vp.camera.target });
+    issueCameraCommand({
+      type: 'viewpoint',
+      position: vp.camera.position,
+      target: vp.camera.target,
+    });
   };
 
   const renameViewpoint = (id: string, name: string) => {
@@ -1108,7 +1206,7 @@ export default function App() {
           hiddenStoreys,
           visibleOnly: clashVisibleOnly,
         },
-        { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal }
+        { onProgress: (f) => setClashProgress(Math.round(f * 100)), signal },
       );
       if (!res) return; // cancelled
       setClashes(res.clashes);
@@ -1136,9 +1234,7 @@ export default function App() {
   };
 
   const handleChangeClashStatus = (clashId: string, status: ClashStatus) => {
-    setClashes((prev) =>
-      prev.map((c) => (c.id === clashId ? { ...c, status } : c))
-    );
+    setClashes((prev) => prev.map((c) => (c.id === clashId ? { ...c, status } : c)));
   };
 
   const handleExportClashesCsv = () => {
@@ -1172,10 +1268,10 @@ export default function App() {
       c.groupBName ?? '',
       c.storeyName,
     ]);
-    const csv = [header, ...rows]
-      .map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+    const csv = [header, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+    const blob = new Blob(['\uFEFF' + csv], {
+      type: 'text/csv;charset=utf-8;',
+    });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -1198,7 +1294,7 @@ export default function App() {
       // one measurement per activation: back to selection (M starts the next one)
       setActiveTool('select');
     },
-    [unitSystem]
+    [unitSystem],
   );
 
   const handleFocusMeasurement = (m: MeasurementRecord) => {
@@ -1214,6 +1310,38 @@ export default function App() {
   }, []);
 
   /** Rebuilds a PDF page at another real-world scale (1:N); measurements and selection are cleared. */
+  // documents survive a reload like models do (the same per-tab store, marked by a file name prefix)
+  useEffect(() => {
+    if (docs.length === 0) return;
+    void saveWorkspaceModels(
+      docs.map((d, i) => ({
+        id: d.id,
+        fileName: DOC_FILE_PREFIX + d.fileName,
+        buffer: d.buffer,
+        addedAt: i,
+      })),
+      false,
+    );
+  }, [docs]);
+
+  const openDocAsDrawing = async (id: string) => {
+    const d = docs.find((x) => x.id === id);
+    if (!d) return;
+    closeDoc(id);
+    await loadFilesBuffers([{ fileName: d.fileName, buffer: d.buffer, asDrawing: true }], false, 'append');
+    setActiveTab('models');
+    setInspectorOpen(true);
+  };
+
+  const openModelAsDocument = (modelId: string) => {
+    const m = models.find((x) => x.id === modelId);
+    if (!m?.rawBuffer) return;
+    const base = m.fileName.replace(/ · p\.\d+$/, '');
+    const same = models.filter((x) => x.fileName.replace(/ · p\.\d+$/, '') === base).map((x) => x.id);
+    addDoc(base, m.rawBuffer);
+    for (const id of same) removeModel(id);
+  };
+
   const rescaleModel = async (modelId: string, ratio: number) => {
     const m = models.find((x) => x.id === modelId);
     if (!m?.drawingScale || !(ratio > 0)) return;
@@ -1284,6 +1412,22 @@ export default function App() {
         handleFilesSelected(e.dataTransfer.files);
       }}
     >
+      {/* Hidden input of the document panel: PDFs opened here always become documents */}
+      {docOpen && (
+        <input
+          ref={docInputRef}
+          type="file"
+          accept=".pdf,application/pdf"
+          multiple
+          className="hidden"
+          data-testid="doc-file-input"
+          onChange={async (e) => {
+            const files = Array.from(e.target.files ?? []);
+            e.target.value = '';
+            for (const f of files) addDoc(f.name, new Uint8Array(await f.arrayBuffer()));
+          }}
+        />
+      )}
       {/* Hidden Multi-File Input */}
       <input
         ref={fileInputRef}
@@ -1382,6 +1526,19 @@ export default function App() {
           >
             {isImperial(unitSystem) ? 'ft·in' : 'm'}
           </button>
+          <button
+            onClick={() => setDocOpen((v) => !v)}
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors shrink-0 ${
+              docOpen ? 'bg-sky-500/25 text-sky-200' : 'bg-white/[0.06] hover:bg-white/[0.12] text-slate-200'
+            }`}
+            title={t.docs.toggle}
+            aria-label={t.docs.toggle}
+            aria-pressed={docOpen}
+            data-testid="docs-toggle"
+          >
+            {t.docs.headerButton}
+            {docs.length > 0 ? ` ${docs.length}` : ''}
+          </button>
           <PWAInstallButton />
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -1474,15 +1631,14 @@ export default function App() {
           flashMeasureId={flashMeasure}
           flashNav={flashNav}
           onRescaleModel={rescaleModel}
+          onOpenModelAsDocument={openModelAsDocument}
           activeSheets={activeSheets}
           onSelectSheet={selectSheet}
           showMeasureLabels={showMeasureLabels}
           onToggleMeasureLabels={() => setShowMeasureLabels((v) => !v)}
           unitSystem={unitSystem}
           onChangeUnitSystem={setUnitSystem}
-          onDeleteMeasurement={(id) =>
-            setMeasurements((prev) => prev.filter((m) => m.id !== id))
-          }
+          onDeleteMeasurement={(id) => setMeasurements((prev) => prev.filter((m) => m.id !== id))}
           onClearMeasurements={() => setMeasurements([])}
           onFocusMeasurement={handleFocusMeasurement}
           width={sidebarWidth}
@@ -1542,7 +1698,10 @@ export default function App() {
               unitSystem={unitSystem}
               onFocus={() => {
                 if (!selectedElement.worldBox.isEmpty()) {
-                  issueCameraCommand({ type: 'focus-box', box: selectedElement.worldBox });
+                  issueCameraCommand({
+                    type: 'focus-box',
+                    box: selectedElement.worldBox,
+                  });
                 }
               }}
               onClose={() => setSelectedElement(null)}
@@ -1571,12 +1730,8 @@ export default function App() {
           {models.length === 0 && !loadingState && (
             <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none p-6">
               <div className="pointer-events-auto rounded-xl bg-[#141922]/92 border border-white/10 p-5 max-w-sm w-full text-center space-y-3 shadow-2xl">
-                <p className="text-sm font-semibold text-white">
-                  {t.viewport.emptyTitle}
-                </p>
-                <p className="text-xs text-slate-400">
-                  {t.viewport.emptyDesc}
-                </p>
+                <p className="text-sm font-semibold text-white">{t.viewport.emptyTitle}</p>
+                <p className="text-xs text-slate-400">{t.viewport.emptyDesc}</p>
                 <div className="flex items-center justify-center gap-2 pt-1">
                   <button
                     onClick={() => fileInputRef.current?.click()}
@@ -1644,12 +1799,7 @@ export default function App() {
                 onToggleSection={() => {
                   setSectionEnabled((prev) => {
                     const next = !prev;
-                    if (
-                      next &&
-                      !sectionPlanes.y.enabled &&
-                      !sectionPlanes.x.enabled &&
-                      !sectionPlanes.z.enabled
-                    ) {
+                    if (next && !sectionPlanes.y.enabled && !sectionPlanes.x.enabled && !sectionPlanes.z.enabled) {
                       setSectionPlanes((sp) => ({
                         ...sp,
                         y: { ...sp.y, enabled: true },
@@ -1694,34 +1844,43 @@ export default function App() {
                   setSectionPlanes({
                     y: {
                       enabled: true,
-                      position: Number(
-                        ((sectionBoundsByAxis.y[0] + sectionBoundsByAxis.y[1]) * 0.5).toFixed(1)
-                      ),
+                      position: Number(((sectionBoundsByAxis.y[0] + sectionBoundsByAxis.y[1]) * 0.5).toFixed(1)),
                       flip: false,
                     },
                     x: {
                       enabled: false,
-                      position: Number(
-                        ((sectionBoundsByAxis.x[0] + sectionBoundsByAxis.x[1]) * 0.5).toFixed(1)
-                      ),
+                      position: Number(((sectionBoundsByAxis.x[0] + sectionBoundsByAxis.x[1]) * 0.5).toFixed(1)),
                       flip: false,
                     },
                     z: {
                       enabled: false,
-                      position: Number(
-                        ((sectionBoundsByAxis.z[0] + sectionBoundsByAxis.z[1]) * 0.5).toFixed(1)
-                      ),
+                      position: Number(((sectionBoundsByAxis.z[0] + sectionBoundsByAxis.z[1]) * 0.5).toFixed(1)),
                       flip: false,
                     },
                   });
                 }}
-                onCameraPreset={(preset: CameraPreset) =>
-                  issueCameraCommand({ type: preset })
-                }
+                onCameraPreset={(preset: CameraPreset) => issueCameraCommand({ type: preset })}
               />
             );
           })()}
         </main>
+
+        {docOpen && (
+          <DocPanel
+            docs={docs}
+            activeId={activeDocId}
+            width={docWidth}
+            onWidthChange={setDocWidth}
+            onWidthCommit={commitDocWidth}
+            onSelect={setActiveDocId}
+            onCloseDoc={closeDoc}
+            onHide={() => setDocOpen(false)}
+            onOpenFile={() => docInputRef.current?.click()}
+            onOpenAsDrawing={openDocAsDrawing}
+            notice={docNotice ? t.docs.detected : null}
+            onDismissNotice={() => setDocNotice(false)}
+          />
+        )}
       </div>
 
       {/* Drag & Drop Overlay */}
@@ -1729,12 +1888,8 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-[#0E1116]/90 border-2 border-dashed border-sky-400 flex items-center justify-center pointer-events-none">
           <div className="text-center space-y-2">
             <FilePlus2 className="w-10 h-10 text-sky-400 mx-auto" />
-            <div className="text-lg font-semibold text-white">
-              {t.viewport.dragDropTitle}
-            </div>
-            <div className="text-xs text-slate-400">
-              {t.viewport.dragDropDesc}
-            </div>
+            <div className="text-lg font-semibold text-white">{t.viewport.dragDropTitle}</div>
+            <div className="text-xs text-slate-400">{t.viewport.dragDropDesc}</div>
           </div>
         </div>
       )}
@@ -1751,16 +1906,12 @@ export default function App() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-semibold text-white truncate">
-                    {loadingState.title}
-                  </h3>
+                  <h3 className="text-sm font-semibold text-white truncate">{loadingState.title}</h3>
                   <span className="text-xs font-mono font-semibold text-sky-400 shrink-0">
                     {Math.min(100, Math.max(0, Math.round(loadingState.percent)))}%
                   </span>
                 </div>
-                <p className="text-xs text-slate-300 mt-0.5 truncate">
-                  {loadingState.stage}
-                </p>
+                <p className="text-xs text-slate-300 mt-0.5 truncate">{loadingState.stage}</p>
               </div>
             </div>
 
@@ -1774,9 +1925,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center justify-between text-[11px] text-slate-400">
-              <span className="truncate">
-                {loadingState.detail || t.loading.wasmProcessing}
-              </span>
+              <span className="truncate">{loadingState.detail || t.loading.wasmProcessing}</span>
               <span className="shrink-0 text-slate-500">{t.appName}</span>
             </div>
           </div>
@@ -1795,10 +1944,7 @@ export default function App() {
       {errorMsg && (
         <div className="fixed top-16 right-5 z-40 px-4 py-2.5 rounded-lg bg-red-950 border border-red-500/40 text-xs text-red-100 flex items-center gap-3 shadow-xl">
           <span>{errorMsg}</span>
-          <button
-            onClick={() => setErrorMsg(null)}
-            className="text-red-300 hover:text-white"
-          >
+          <button onClick={() => setErrorMsg(null)} className="text-red-300 hover:text-white">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1819,10 +1965,7 @@ export default function App() {
                 <Keyboard className="w-4 h-4 text-sky-400" />
                 <span>{t.help.title}</span>
               </div>
-              <button
-                onClick={() => setHelpOpen(false)}
-                className="p-1 rounded text-slate-400 hover:text-white"
-              >
+              <button onClick={() => setHelpOpen(false)} className="p-1 rounded text-slate-400 hover:text-white">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1862,9 +2005,7 @@ export default function App() {
               </div>
             </div>
 
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {t.help.localNote}
-            </p>
+            <p className="text-[11px] text-slate-400 leading-relaxed">{t.help.localNote}</p>
 
             <div className="pt-3 border-t border-white/10 space-y-1.5 text-[11px] text-slate-400 leading-relaxed">
               <div className="text-xs font-semibold text-slate-200">{t.help.aboutTitle}</div>

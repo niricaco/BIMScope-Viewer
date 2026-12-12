@@ -582,7 +582,7 @@ test("stray far-away objects stay in the drawing, are marked, and can be jumped 
       .getByRole("button", { name: "← Main drawing" }),
   ).toHaveCount(0);
   // axis compass
-  await expect(page.getByLabel("Axes")).toBeVisible();
+  await expect(page.getByLabel("View compass")).toBeVisible();
 });
 
 test("measure label size is a remembered setting", async ({ page }) => {
@@ -966,4 +966,56 @@ test("measuring still finds drawing lines after zooming in a lot (pick radius fo
         .count()) === 0;
   }
   expect(found).toBe(true);
+});
+
+test("a text PDF opens in the document panel; a plan opens as a drawing", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/spec.pdf");
+  await expect(page.getByTestId("doc-panel")).toBeVisible({ timeout: 30_000 });
+  await expect(
+    page.getByTestId("doc-panel").getByText("spec.pdf").first(),
+  ).toBeVisible();
+  // pdf.js page view with selectable text
+  await expect(page.locator(".textLayer").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.getByTestId("doc-panel").getByText("/ 2")).toBeVisible({
+    timeout: 20_000,
+  });
+  // not a model
+  await expect(page.getByText("spec.pdf · p.")).toHaveCount(0);
+  // the panel takes room from the viewport instead of covering it
+  const canvas = await canvasBox(page);
+  const panel = await page.getByTestId("doc-panel").boundingBox();
+  expect(canvas.x + canvas.width).toBeLessThanOrEqual(panel!.x + 2);
+  // override: open it as a drawing instead
+  await page.getByRole("button", { name: "Open as drawing" }).click();
+  await expect(page.getByTestId("doc-panel").getByText("spec.pdf")).toHaveCount(
+    0,
+    { timeout: 20_000 },
+  );
+  await expect(page.getByTestId("scale-control").first()).toBeVisible({
+    timeout: 30_000,
+  });
+});
+
+test("a plan PDF is visible right after opening (camera frames the drawing)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByTestId("scale-control")).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(4000);
+  const dist = await page.evaluate(() => {
+    const c = document.querySelector("canvas")!.dataset;
+    return [parseFloat(c.camDist!), parseFloat(c.camHeight!)];
+  });
+  // top view straight above the drawing: distance to the target equals the camera height (drawing at y ~ 0)
+  expect(Math.abs(dist[0] - dist[1])).toBeLessThan(
+    Math.max(0.5, dist[1] * 0.25),
+  );
 });

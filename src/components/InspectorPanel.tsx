@@ -118,6 +118,8 @@ interface InspectorPanelProps {
   /** Item to reveal and flash (from a link in the properties card). */
   flashNav?: { key: string; n: number } | null;
   onRescaleModel?: (modelId: string, ratio: number) => void;
+  /** PDF drawings only: move the PDF to the document panel instead. */
+  onOpenModelAsDocument?: (modelId: string) => void;
   showMeasureLabels: boolean;
   measureLabelSize: number;
   onChangeMeasureLabelSize: (px: number) => void;
@@ -269,6 +271,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onToggleMeasureLabels,
     flashNav,
     onRescaleModel,
+    onOpenModelAsDocument,
     measureLabelSize,
     onChangeMeasureLabelSize,
     flashMeasureId,
@@ -571,8 +574,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       <ScaleControl
                         ratio={m.drawingScale.ratio}
                         lastMeasured={measurements.length > 0 ? measurements[measurements.length - 1].distance : null}
-                        imperial={isImperial(unitSystem)}
+                        unit={unitSystem}
                         onApply={(r) => onRescaleModel(m.id, r)}
+                        onOpenAsDocument={onOpenModelAsDocument ? () => onOpenModelAsDocument(m.id) : undefined}
                       />
                     )}
                     {m.strayGroups && m.strayGroups.length > 0 && (

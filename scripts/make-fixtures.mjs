@@ -229,3 +229,31 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/plan.pdf', out, 'latin1');
   console.log('wrote tests/fixtures/plan.pdf');
 }
+
+// ---- tests/fixtures/spec.pdf: two-page text document (specification style), no drawing ----
+{
+  const lines = [];
+  for (let i = 0; i < 24; i++) lines.push(`Clause ${i + 1}: The sprinkler system shall comply with the specification section ${i + 1}.`);
+  const pageContent = (title) => {
+    let c = `BT /F1 16 Tf 40 780 Td (${title}) Tj ET\n`;
+    lines.forEach((l, i) => { c += `BT /F1 10 Tf 40 ${750 - i * 24} Td (${l}) Tj ET\n`; });
+    return c;
+  };
+  const c1 = pageContent('Technical specification - part one');
+  const c2 = pageContent('Technical specification - part two');
+  const objs = [];
+  objs.push('<< /Type /Catalog /Pages 2 0 R >>');
+  objs.push('<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 5 0 R /Resources << /Font << /F1 7 0 R >> >> >>');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 6 0 R /Resources << /Font << /F1 7 0 R >> >> >>');
+  objs.push(`<< /Length ${c1.length} >>\nstream\n${c1}endstream`);
+  objs.push(`<< /Length ${c2.length} >>\nstream\n${c2}endstream`);
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  let out = '%PDF-1.5\n';
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  fs.writeFileSync('tests/fixtures/spec.pdf', out, 'latin1');
+  console.log('wrote tests/fixtures/spec.pdf');
+}

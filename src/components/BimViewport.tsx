@@ -38,6 +38,8 @@ export interface CameraCommand {
   point?: [number, number, number];
   /** focus-box only: keep the current viewing direction (e.g. stay in top view). */
   keepView?: boolean;
+  /** top only: frame the whole scene (a fresh load) instead of keeping the current target and distance. */
+  refit?: boolean;
   seq: number;
 }
 
@@ -722,7 +724,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       box.getCenter(center);
 
       const extent = Math.max(size.length(), 20);
-      const nextNear = Math.max(0.01, Math.min(0.45, extent / 3000));
+      // a flat drawing has one depth only, so it can use a much nearer near plane and be inspected up close
+      const flat = size.y < Math.max(size.x, size.z) * 0.01;
+      const nextNear = flat ? Math.max(0.003, Math.min(0.45, extent / 60000)) : Math.max(0.01, Math.min(0.45, extent / 3000));
       const nextFar = Math.max(5000, extent * 25);
       if (
         Math.abs(camera.near - nextNear) > Math.max(0.002, camera.near * 0.2) ||
@@ -732,7 +736,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         camera.far = nextFar;
         camera.updateProjectionMatrix();
       }
-      controls.minDistance = Math.min(0.3, Math.max(0.03, extent * 0.0005));
+      controls.minDistance = flat
+        ? Math.max(0.01, nextNear * 2.5)
+        : Math.min(0.3, Math.max(0.03, extent * 0.0005));
       controls.maxDistance = Math.max(1500, extent * 10);
 
       const horiz = Math.max(size.x, size.z, 30);
@@ -784,6 +790,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
     }
 
+    let trailingLabelSync = 0;
+    const publishCamDist = () => {
+      // diagnostics/tests: camera-to-target distance
+      renderer.domElement.dataset.camDist = camera.position.distanceTo(controls.target).toFixed(5);
+      renderer.domElement.dataset.camHeight = camera.position.y.toFixed(5);
+    };
     function updateProjectedLabels() {
       const s = stateRef.current;
       const ref = sceneRefs.current;
@@ -971,12 +983,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
         updateMeasureMarkers();
         moveLabels();
+        publishCamDist();
         renderFrame();
 
         const now = performance.now();
         if (now - lastLabelSync > 45) {
           lastLabelSync = now;
           updateProjectedLabels();
+        } else if (!trailingLabelSync) {
+          // the last frame of a camera move can fall inside the throttle window: sync once more afterwards so the
+          // compass and labels never stay at a stale (slightly tilted) camera state
+          trailingLabelSync = window.setTimeout(() => {
+            trailingLabelSync = 0;
+            if (disposed) return;
+            lastLabelSync = performance.now();
+            updateProjectedLabels();
+          }, 70);
         }
 
         const done = () => {
@@ -1293,7 +1315,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             // Look straight down at the current target at the current distance, so pressing
             // "Top" never throws the view somewhere else (use zoom-extents to refit).
             const cur = camera.position.distanceTo(controls.target);
-            const keep = Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            const keep = !cmd.refit && Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
             // keep the current heading, snapped to the nearest 90 degrees (a rotated drawing is only straightened)
             const fw = camera.getWorldDirection(new THREE.Vector3());
             let hx = fw.x;
@@ -1307,6 +1329,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               hx = 0;
               hz = -1;
             }
+            if (cmd.refit) {
+              hx = 0;
+              hz = -1;
+            }
             if (Math.abs(hx) > Math.abs(hz)) {
               hx = Math.sign(hx);
               hz = 0;
@@ -1316,9 +1342,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             }
             if (keep) {
               transition.targetLook.copy(controls.target);
-              transition.targetPos.set(controls.target.x - hx * 0.05, controls.target.y + cur, controls.target.z - hz * 0.05);
+              transition.targetPos.set(controls.target.x - hx * cur * 1e-4, controls.target.y + cur, controls.target.z - hz * cur * 1e-4);
             } else {
-              transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
+              transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + dist * 1.08 * 1e-4);
             }
             break;
           }
@@ -1409,6 +1435,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') altDown = true;
       if (isTextInputFocused()) return;
       if (e.code === 'Escape') {
         // CAD-style: first Esc cancels a pending measurement / FPS lock, next Esc deselects.
@@ -1448,15 +1475,19 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key === 'Alt') altDown = false;
       keys.delete(e.code);
     };
 
     const onBlur = () => {
+      altDown = false;
       keys.clear();
       isLooking = false;
       activeTouchPointers.clear();
       suppressTouchSelect = false;
     };
+
+    let altDown = false;
 
     type SnapResult = {
       hit: THREE.Intersection;
@@ -1599,7 +1630,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       enableVertexSnap: boolean
     ): SnapResult | null => {
       const meshRes = raycastMeshWithSnap(clientX, clientY, enableVertexSnap);
-      const cadRes = pickCadLine(clientX, clientY, enableVertexSnap);
+      const cadRes = pickCadLine(clientX, clientY, enableVertexSnap && !altDown);
       if (!cadRes) return meshRes;
       if (!meshRes) return cadRes;
       return cadRes.hit.distance < meshRes.hit.distance - 0.001 ? cadRes : meshRes;
@@ -1608,8 +1639,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const raycastMeshWithSnap = (
       clientX: number,
       clientY: number,
-      enableVertexSnap: boolean
+      enableVertexSnapRequested: boolean
     ): SnapResult | null => {
+      // Alt held: snapping is off, the plain surface point is used
+      const enableVertexSnap = enableVertexSnapRequested && !altDown;
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
@@ -1663,7 +1696,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
 
           const camDist = camera.position.distanceTo(hit.point);
-          let bestDist = THREE.MathUtils.clamp(camDist * 0.015, 0.12, 0.8);
+          // snap radius in screen pixels (12 px), so zoomed-in small parts can still be hit on their surface
+          const pxH = Math.max(1, rect.height);
+          let bestDist = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camDist * 12) / pxH;
           const idx = [hit.face.a, hit.face.b, hit.face.c];
           for (const vi of idx) {
             _vecA.fromBufferAttribute(posAttr, vi).applyMatrix4(_instMat);
@@ -2065,6 +2100,50 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     window.addEventListener('blur', onBlur);
     document.addEventListener('pointerlockchange', onPointerLock);
     renderer.domElement.addEventListener('mousedown', onMouseDown);
+    // Zoom and pan steps are proportional to the camera-to-target distance. After zoom-to-cursor the target can end up
+    // far nearer than anything on screen (zoom then crawls and a drag moves almost nothing). Keep the target on the
+    // view axis but inside the depth range of the visible content; the view itself does not change.
+    const retargetToContent = (ev: Event) => {
+      if (stateRef.current.navMode === 'walk') return;
+      const box = new THREE.Box3();
+      for (const m of stateRef.current.models) {
+        if (m.visible && !m.worldBox.isEmpty()) box.union(sheetBoxOf(m));
+      }
+      if (box.isEmpty() || box.containsPoint(camera.position)) return;
+      const fwd = camera.getWorldDirection(new THREE.Vector3());
+      let dn = Infinity;
+      let df = -Infinity;
+      // content depth under the pointer when the pointer ray meets the content box, else over the whole box
+      const me = ev as MouseEvent;
+      if (typeof me.clientX === 'number') {
+        const rect = renderer.domElement.getBoundingClientRect();
+        const ndc = new THREE.Vector2(((me.clientX - rect.left) / rect.width) * 2 - 1, -((me.clientY - rect.top) / rect.height) * 2 + 1);
+        const rc = new THREE.Raycaster();
+        rc.setFromCamera(ndc, camera);
+        const hit = rc.ray.intersectBox(box, new THREE.Vector3());
+        if (hit) {
+          dn = hit.clone().sub(camera.position).dot(fwd);
+          df = dn;
+        }
+      }
+      if (!Number.isFinite(dn) || dn === Infinity) {
+        for (let i = 0; i < 8; i++) {
+          const c = new THREE.Vector3(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z);
+          const d = c.sub(camera.position).dot(fwd);
+          dn = Math.min(dn, d);
+          df = Math.max(df, d);
+        }
+      }
+      if (!(dn > 1e-3) || !Number.isFinite(df)) return;
+      const dist = camera.position.distanceTo(controls.target);
+      let want = dist;
+      if (dist < dn * 0.6) want = dn;
+      else if (dist > df * 1.6) want = df;
+      if (want !== dist) controls.target.copy(camera.position).addScaledVector(fwd, want);
+    };
+    renderer.domElement.addEventListener('wheel', retargetToContent, { passive: true, capture: true });
+    renderer.domElement.addEventListener('pointerdown', retargetToContent, { capture: true });
+
     // Orbit zoom would stall at minDistance: keep going by moving camera and target together ("dolly through").
     const onWheelThrough = (e: WheelEvent) => {
       if (e.deltaY >= 0 || stateRef.current.navMode === 'walk') return;
@@ -2110,6 +2189,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       document.removeEventListener('pointerlockchange', onPointerLock);
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
       renderer.domElement.removeEventListener('wheel', onWheelThrough);
+      renderer.domElement.removeEventListener('wheel', retargetToContent, { capture: true });
+      renderer.domElement.removeEventListener('pointerdown', retargetToContent, { capture: true });
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

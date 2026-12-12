@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## [1.18.0] - 2026-12-12
+
+### Added
+- Document panel on the right (header button "Docs"): text PDFs such as specifications open in pdf.js' normal page view with paging, zoom, text search and selectable text, in tabs, next to the model. The viewport shrinks to make room (resizable, remembered). A PDF is opened as a document automatically when it is mostly text; "Open as drawing" / "Open as document" override this. Documents are kept with the tab's session.
+- PDF calibration shows the last measurement and takes the real length in the selected unit (m, cm, mm, ft, in).
+
+### Fixed
+- Measuring in 3D: the vertex snap radius is 12 screen pixels (it was at least 12 cm in the world, which grabbed corner points of small parts); hold Alt to switch snapping off temporarily.
+- STEP/IGES/BREP and SKP files show their real size in the Files tab (was 0 KB).
+- Deep zoom and right-drag pan no longer crawl: the orbit target stays inside the depth range of the content under the pointer. Flat drawings get a much nearer near plane and minimum distance.
+- The view compass could stay at a slightly stale, tilted state at rest (throttled update); it now always catches up. "Top" views are exactly vertical.
+- Opening a PDF drawing frames it (top view, north up) instead of keeping the previous orbit target.
+- The rotation lock is released when the view leaves the axis-aligned view it was set in; rotating into a top view by hand no longer locks again.
+- A start-up sample load that the user's own file replaced no longer leaves a loading screen over the UI.
+
 ## [1.17.0] - 2026-12-12
 
 ### Added

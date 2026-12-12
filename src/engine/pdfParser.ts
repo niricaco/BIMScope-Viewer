@@ -15,6 +15,40 @@ const coarse = () =>
 /** Assumed printed scale 1:N until the user sets or calibrates it (a typical building plan). */
 const DEFAULT_SCALE = 50;
 
+/** Loads pdf.js with its worker configured (shared by the drawing importer and the document panel). */
+export async function loadPdfjs() {
+  const pdfjs = await import("pdfjs-dist");
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  return pdfjs;
+}
+
+/**
+ * Decides whether a PDF is a text document (specification, report ...) or a drawing: a document has plenty of text
+ * and few vector paths compared with it. Looks at the first two pages only. Drawings, scans and anything unclear
+ * count as drawings (the old behaviour).
+ */
+export async function classifyPdf(buffer: Uint8Array): Promise<"document" | "drawing"> {
+  const pdfjs = await loadPdfjs();
+  const task = pdfjs.getDocument({ data: buffer.slice(), verbosity: 0 });
+  try {
+    const doc = await task.promise;
+    let paths = 0;
+    let texts = 0;
+    for (let p = 1; p <= Math.min(2, doc.numPages); p++) {
+      const page = await doc.getPage(p);
+      const ops = await page.getOperatorList();
+      for (const fn of ops.fnArray) if (fn === pdfjs.OPS.constructPath) paths++;
+      const tc = await page.getTextContent();
+      texts += tc.items.length;
+    }
+    return texts >= 30 && paths <= texts * 1.5 ? "document" : "drawing";
+  } catch {
+    return "drawing";
+  } finally {
+    await task.destroy();
+  }
+}
+
 export interface PdfModelResult {
   model: LoadedIfcModel;
   modelOffset: THREE.Vector3;

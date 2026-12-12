@@ -10,6 +10,9 @@ import {
 } from './session';
 import { WORKSPACE_STATE_KEY } from './workspaceState';
 
+/** Marks stored files that belong to the document panel (text PDFs), not to the 3D workspace. */
+export const DOC_FILE_PREFIX = 'doc::';
+
 export type WorkspaceMode = 'demo' | 'custom' | 'empty';
 
 export interface SavedWorkspaceModel {
@@ -360,7 +363,14 @@ export async function clearSavedWorkspaceModels(): Promise<void> {
     const sid = await ensureSession();
     const db = await openWorkspaceDb();
     const tx = db.transaction(MODEL_STORE, 'readwrite');
-    tx.objectStore(MODEL_STORE).delete(sessionRange(sid));
+    // documents of the side panel are not models: they stay
+    const req = tx.objectStore(MODEL_STORE).openCursor(sessionRange(sid));
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) return;
+      if (!String((cur.value as { fileName?: string }).fileName ?? '').startsWith(DOC_FILE_PREFIX)) cur.delete();
+      cur.continue();
+    };
     await done(tx);
     db.close();
   } catch {
