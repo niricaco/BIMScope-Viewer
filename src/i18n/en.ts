@@ -121,6 +121,7 @@ export const en = {
     noClashesFound: 'No clashes found with current settings!',
     measureTitle: '3D Point-to-Point Measurements',
     unitSystem: 'Units:',
+    measureLabelSize: 'Label size',
     showMeasureLabels: 'Show labels',
     clearMeasurements: 'Clear all',
     noMeasurements: 'No measurements recorded',
@@ -248,6 +249,7 @@ export const en = {
     title: 'Distant objects',
     hint: 'These objects lie far from the main drawing (maybe a stray point or a drawing that was moved). They stay in the model and are marked in red.',
     layers: 'Layers',
+    main: 'Main drawing',
   },
   storage: {
     title: 'Storage',

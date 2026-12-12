@@ -382,6 +382,19 @@ test('stray far-away objects stay in the drawing, are marked, and can be jumped 
   await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
   await page.getByTestId('stray-groups').getByRole('button').first().click();
   await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
+  // the far cluster is now the active sheet: a way back to the main drawing is offered (list and marker)
+  await expect(page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' })).toBeVisible();
+  await page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' }).click();
+  await expect(page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' })).toHaveCount(0);
+  // axis compass
+  await expect(page.getByLabel('Axes')).toBeVisible();
+});
+
+test('measure label size is a remembered setting', async ({ page }) => {
+  await page.getByRole('button', { name: /Measure|Mérés/ }).first().click();
+  await page.getByRole('button', { name: 'A', exact: true }).nth(3).click();
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('kubiro_measure_label_v1') || '{}'));
+  expect(stored.size).toBe(21);
 });
 
 test('diagnostics of a drawing can be copied without names or text', async ({ page, context }) => {

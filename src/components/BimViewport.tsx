@@ -33,6 +33,8 @@ export interface CameraCommand {
   target?: [number, number, number];
   box?: THREE.Box3;
   point?: [number, number, number];
+  /** focus-box only: keep the current viewing direction (e.g. stay in top view). */
+  keepView?: boolean;
   seq: number;
 }
 
@@ -71,6 +73,12 @@ interface BimViewportProps {
   onWalkSpeedChange?: (speed: number) => void;
   /** Jump to a box (used by the red markers of far-away CAD objects). */
   onFocusBox?: (box: THREE.Box3) => void;
+  /** Active "sheet" (far-away cluster) per CAD model; missing/null = the main drawing. */
+  activeSheets?: Record<string, string | null>;
+  onSelectSheet?: (modelId: string, sheetId: string | null) => void;
+  /** Click on a measurement line in the viewport (opens the Measure tab and flashes the entry). */
+  onPickMeasurement?: (id: string) => void;
+  measureLabelSize?: number;
 }
 
 interface StrayMark {
@@ -82,6 +90,9 @@ interface StrayMark {
   angle: number;
   label: string;
   box: THREE.Box3;
+  modelId: string;
+  /** null = the main drawing of the model. */
+  sheetId: string | null;
 }
 
 interface ProjectedLabel {
@@ -253,12 +264,18 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onPointerLockChange,
   onWalkSpeedChange,
   onFocusBox,
+  activeSheets,
+  onSelectSheet,
+  onPickMeasurement,
+  measureLabelSize = 14,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
   const [strayMarks, setStrayMarks] = useState<StrayMark[]>([]);
+  // screen-space direction of the world axes (X, Y, Z in CAD/IFC convention) for the compass
+  const [compass, setCompass] = useState<{ k: string; x: number; y: number; z: number }[]>([]);
   const pointerPos = useRef<{ x: number; y: number } | null>(null);
   const lastLabelUpdate = useRef(0);
   const [edgesLimited, setEdgesLimited] = useState(false);
@@ -292,6 +309,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     isolateClashes,
     measurements,
     showMeasureLabels,
+    activeSheets,
+    onSelectSheet,
+    onPickMeasurement,
     onSelectElement,
     onAddMeasurement,
     onPointerLockChange,
@@ -316,6 +336,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     isolateClashes,
     measurements,
     showMeasureLabels,
+    activeSheets,
+    onSelectSheet,
+    onPickMeasurement,
     onSelectElement,
     onAddMeasurement,
     onPointerLockChange,
@@ -615,8 +638,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       for (const m of s.models) {
         if (!m.visible) continue;
-        if (!hasFilter && !m.worldBox.isEmpty()) {
-          box.union(m.worldBox);
+        const sb = sheetBoxOf(m);
+        if (!hasFilter && !sb.isEmpty()) {
+          box.union(sb);
         } else {
           for (const el of m.elements.values()) {
             if (
@@ -639,6 +663,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         box.set(new THREE.Vector3(-10, 0, -10), new THREE.Vector3(10, 8, 10));
       }
       return box;
+    }
+
+    /** Box of the active sheet (far-away cluster) of a CAD model, else its main box. */
+    function sheetBoxOf(m: LoadedIfcModel): THREE.Box3 {
+      const id = stateRef.current.activeSheets?.[m.id];
+      if (id && m.strayGroups) {
+        const g = m.strayGroups.find((x) => x.id === id);
+        if (g) return g.box;
+      }
+      return m.worldBox;
     }
 
     function syncSceneScale() {
@@ -768,12 +802,36 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       setProjectedLabels(next);
 
+      {
+        const inv = camera.quaternion.clone().invert();
+        // IFC / CAD axes in three.js space: X = +x, Y = -z (north), Z = +y (up)
+        const axes: [string, THREE.Vector3][] = [
+          ['X', new THREE.Vector3(1, 0, 0)],
+          ['Y', new THREE.Vector3(0, 0, -1)],
+          ['Z', new THREE.Vector3(0, 1, 0)],
+        ];
+        const nextCompass = axes.map(([k, v]) => {
+          const c = v.clone().applyQuaternion(inv);
+          return { k, x: Math.round(c.x * 100) / 100, y: Math.round(-c.y * 100) / 100, z: Math.round(c.z * 100) / 100 };
+        });
+        setCompass((prev) =>
+          prev.length === 3 && prev.every((p, i) => p.x === nextCompass[i].x && p.y === nextCompass[i].y && p.z === nextCompass[i].z)
+            ? prev
+            : nextCompass
+        );
+      }
+
       // Far-away CAD objects: a red ring on them, or an arrow at the screen edge pointing to them.
       // Projected by hand because they lie beyond the far plane at the usual viewing distance.
       const marks: StrayMark[] = [];
       for (const model of s.models) {
         if (!model.visible || !model.strayGroups) continue;
-        for (const g of model.strayGroups) {
+        const activeId = s.activeSheets?.[model.id] ?? null;
+        const entries: { id: string; sheetId: string | null; box: THREE.Box3; name: string }[] = model.strayGroups
+          .filter((g) => g.id !== activeId)
+          .map((g) => ({ id: g.id, sheetId: g.id, box: g.box, name: t.stray.label }));
+        if (activeId) entries.push({ id: `${model.id}:main`, sheetId: null, box: model.worldBox, name: t.stray.main });
+        for (const g of entries) {
           const c = g.box.getCenter(new THREE.Vector3());
           const pc = c.clone().applyMatrix4(camera.matrixWorldInverse);
           const inFront = pc.z < 0;
@@ -789,7 +847,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const d = c.distanceTo(camera.position);
           const label = `${formatDistance(d, s.unitSystem)}`;
           if (onScreen) {
-            marks.push({ id: g.id, x: ((nx + 1) / 2) * w, y: ((1 - ny) / 2) * h, edge: false, angle: 0, label, box: g.box });
+            marks.push({ id: g.id, x: ((nx + 1) / 2) * w, y: ((1 - ny) / 2) * h, edge: false, angle: 0, label: `${g.name} · ${label}`, box: g.box, modelId: model.id, sheetId: g.sheetId });
           } else {
             const len = Math.hypot(nx, ny) || 1;
             const dx = nx / len;
@@ -801,8 +859,10 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               y: ((1 - dy * k) / 2) * h,
               edge: true,
               angle: (Math.atan2(-dy, dx) * 180) / Math.PI,
-              label,
+              label: `${g.name} · ${label}`,
               box: g.box,
+              modelId: model.id,
+              sheetId: g.sheetId,
             });
           }
         }
@@ -1021,7 +1081,15 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const fitH = fitV / Math.max(camera.aspect, 0.5);
         const dist = Math.max(fitV, fitH) * 1.15;
         transition.targetLook.copy(center);
-        transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+        if (cmd.keepView) {
+          // keep the viewing direction (e.g. stay in top view), only move over to the box
+          const dir = camera.position.clone().sub(controls.target);
+          if (dir.lengthSq() < 1e-12) dir.set(0.68, 0.52, 0.68);
+          dir.normalize();
+          transition.targetPos.copy(center).addScaledVector(dir, dist);
+        } else {
+          transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+        }
         transition.keepOrientation = false;
         transition.active = true;
       } else if (cmd.type === 'focus-point' && cmd.point) {
@@ -1577,6 +1645,35 @@ export const BimViewport: React.FC<BimViewportProps> = ({
 
       if (e.button !== 0) return;
 
+      // Click on an existing measurement line: tell the app (opens the Measure tab, flashes the entry)
+      if (s.activeTool !== 'measure' && s.measurements.length > 0 && s.onPickMeasurement) {
+        const rect = renderer.domElement.getBoundingClientRect();
+        const toPx = (p: [number, number, number]) => {
+          const v = new THREE.Vector3(p[0], p[1], p[2]).project(camera);
+          if (v.z > 1 || v.z < -1) return null;
+          return { x: rect.left + ((v.x + 1) / 2) * rect.width, y: rect.top + ((1 - v.y) / 2) * rect.height };
+        };
+        let bestId: string | null = null;
+        let bestD = 9;
+        for (const m of s.measurements) {
+          const a = toPx(m.p1);
+          const b = toPx(m.p2);
+          if (!a || !b) continue;
+          const abx = b.x - a.x, aby = b.y - a.y;
+          const l2 = abx * abx + aby * aby;
+          const tt = l2 > 0 ? Math.max(0, Math.min(1, ((e.clientX - a.x) * abx + (e.clientY - a.y) * aby) / l2)) : 0;
+          const d = Math.hypot(e.clientX - (a.x + abx * tt), e.clientY - (a.y + aby * tt));
+          if (d < bestD) {
+            bestD = d;
+            bestId = m.id;
+          }
+        }
+        if (bestId) {
+          s.onPickMeasurement(bestId);
+          return;
+        }
+      }
+
       if (s.activeTool === 'measure') {
         const res = raycastWithSnap(e.clientX, e.clientY, true);
         if (!res) return;
@@ -1855,19 +1952,39 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       ref.edgeMat.clippingPlanes = nextActive;
     }
 
-    // 2D drawing layers (CAD line objects) follow the same section planes
+    // 2D drawing layers (CAD line objects) follow the same section planes; while a far-away
+    // cluster ("sheet") is active, everything outside its box is clipped away.
+    let sheetClip = false;
     for (const model of models) {
+      const sid = activeSheets?.[model.id];
+      const g = sid ? model.strayGroups?.find((x) => x.id === sid) : undefined;
+      let cadPlanes = nextActive;
+      if (g) {
+        sheetClip = true;
+        const d = g.box.min.distanceTo(g.box.max);
+        const pad = Math.max(d * 0.02, 0.05);
+        const { min, max } = g.box;
+        cadPlanes = [
+          ...nextActive,
+          new THREE.Plane(new THREE.Vector3(1, 0, 0), -(min.x - pad)),
+          new THREE.Plane(new THREE.Vector3(-1, 0, 0), max.x + pad),
+          new THREE.Plane(new THREE.Vector3(0, 1, 0), -(min.y - pad)),
+          new THREE.Plane(new THREE.Vector3(0, -1, 0), max.y + pad),
+          new THREE.Plane(new THREE.Vector3(0, 0, 1), -(min.z - pad)),
+          new THREE.Plane(new THREE.Vector3(0, 0, -1), max.z + pad),
+        ];
+      }
       for (const child of model.group.children) {
         if (child.userData.cadLayer === undefined) continue;
         const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
-        const changed = (lm.clippingPlanes?.length ?? 0) !== nextActive.length;
-        lm.clippingPlanes = nextActive;
-        if (changed) lm.needsUpdate = true;
+        lm.clippingPlanes = cadPlanes;
+        lm.needsUpdate = true;
       }
     }
+    if (sheetClip) ref.renderer.localClippingEnabled = true;
 
     ref.requestRender();
-  }, [showGrid, sectionEnabled, sectionPlanes, models]);
+  }, [showGrid, sectionEnabled, sectionPlanes, models, activeSheets]);
 
   // Sync BatchedMesh visibility, instance colors, X-Ray, tint, opacity, edges, selection & clashes
   useEffect(() => {
@@ -2359,16 +2476,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             key={lbl.id}
             style={{
               transform: `translate3d(${Math.round(lbl.x)}px, ${Math.round(lbl.y)}px, 0) translate(-50%, -120%)`,
+              fontSize: `${measureLabelSize}px`,
             }}
-            className={`absolute top-0 left-0 px-2.5 py-1 rounded-md border text-xs font-mono tabular-nums whitespace-nowrap shadow-md ${
+            className={`absolute top-0 left-0 px-2.5 py-1 rounded-md border font-mono tabular-nums whitespace-nowrap shadow-md ${
               lbl.isPreview
                 ? 'bg-[#0B1320]/95 border-sky-400/60 text-sky-300'
                 : 'bg-[#121822]/95 border-sky-500/50 text-slate-100'
             }`}
           >
-            <div className="font-semibold text-[12px] leading-tight">{lbl.text}</div>
+            <div className="font-semibold leading-tight">{lbl.text}</div>
             {lbl.subtext && (
-              <div className="text-[10px] text-slate-400 leading-tight mt-0.5">
+              <div style={{ fontSize: `${Math.max(10, Math.round(measureLabelSize * 0.8))}px` }} className="text-slate-400 leading-tight mt-0.5">
                 {lbl.subtext}
               </div>
             )}
@@ -2383,7 +2501,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             key={m.id}
             type="button"
             title={t.stray.jump}
-            onClick={() => onFocusBox?.(m.box)}
+            onClick={() => (onSelectSheet ? onSelectSheet(m.modelId, m.sheetId) : onFocusBox?.(m.box))}
             style={{ transform: `translate3d(${Math.round(m.x)}px, ${Math.round(m.y)}px, 0) translate(-50%, -50%)` }}
             className="pointer-events-auto absolute top-0 left-0 flex items-center gap-1 text-red-400"
           >
@@ -2395,11 +2513,40 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               <span className="block w-9 h-9 rounded-full border-[3px] border-red-500 shadow-[0_0_0_2px_rgba(0,0,0,0.6)]" />
             )}
             <span className="px-1.5 py-0.5 rounded bg-[#2a0f12]/90 border border-red-500/60 text-[11px] font-mono whitespace-nowrap">
-              {t.stray.label} · {m.label}
+              {m.label}
             </span>
           </button>
         ))}
       </div>
+
+      {/* Axis compass: shows how the world axes (X red, Y green = north, Z blue = up) point on screen */}
+      {compass.length === 3 && (
+        <svg
+          width="84"
+          height="84"
+          viewBox="-42 -42 84 84"
+          className="pointer-events-none absolute top-3 left-3 z-10 drop-shadow"
+          aria-label="Axes"
+        >
+          <circle r="40" fill="rgba(14,17,22,0.55)" stroke="rgba(255,255,255,0.12)" />
+          {[...compass]
+            .sort((a, b) => a.z - b.z)
+            .map((a) => {
+              const col = a.k === 'X' ? '#f87171' : a.k === 'Y' ? '#4ade80' : '#60a5fa';
+              const ex = a.x * 28;
+              const ey = a.y * 28;
+              return (
+                <g key={a.k} opacity={a.z < -0.1 ? 0.55 : 1}>
+                  <line x1="0" y1="0" x2={ex} y2={ey} stroke={col} strokeWidth="2.5" strokeLinecap="round" />
+                  <circle cx={ex} cy={ey} r="7" fill={col} />
+                  <text x={ex} y={ey + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0b1018">
+                    {a.k}
+                  </text>
+                </g>
+              );
+            })}
+        </svg>
+      )}
 
       {/* Snap mode indicator while measuring */}
       {activeTool === 'measure' && (

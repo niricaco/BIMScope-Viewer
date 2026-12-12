@@ -114,6 +114,11 @@ interface InspectorPanelProps {
   // Measurements
   measurements: MeasurementRecord[];
   showMeasureLabels: boolean;
+  measureLabelSize: number;
+  onChangeMeasureLabelSize: (px: number) => void;
+  flashMeasureId?: { id: string; n: number } | null;
+  activeSheets?: Record<string, string | null>;
+  onSelectSheet?: (modelId: string, sheetId: string | null) => void;
   onToggleMeasureLabels: () => void;
   unitSystem: UnitSystem;
   onChangeUnitSystem: (u: UnitSystem) => void;
@@ -257,6 +262,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     measurements,
     showMeasureLabels,
     onToggleMeasureLabels,
+    measureLabelSize,
+    onChangeMeasureLabelSize,
+    flashMeasureId,
+    activeSheets,
+    onSelectSheet,
     unitSystem,
     onChangeUnitSystem,
     onDeleteMeasurement,
@@ -548,11 +558,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                             {t.stray.title} ({m.strayGroups.length})
                           </div>
                           <div className="text-[10px] text-slate-400 leading-snug">{t.stray.hint}</div>
+                          {activeSheets?.[m.id] && (
+                            <button
+                              onClick={() => onSelectSheet?.(m.id, null)}
+                              className="w-full text-left text-[11px] px-2 py-1 rounded bg-sky-500/20 hover:bg-sky-500/30 text-sky-200"
+                            >
+                              ← {t.stray.main}
+                            </button>
+                          )}
                         {m.strayGroups.map((g, i) => (
                             <button
                               key={g.id}
-                              onClick={() => onFocusBox(g.box)}
-                              className="w-full text-left text-[11px] px-2 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-slate-200"
+                              onClick={() => (onSelectSheet ? onSelectSheet(m.id, g.id) : onFocusBox(g.box))}
+                              className={`w-full text-left text-[11px] px-2 py-1 rounded hover:bg-white/[0.1] text-slate-200 ${
+                                activeSheets?.[m.id] === g.id ? 'bg-red-500/25' : 'bg-white/[0.05]'
+                              }`}
                             >
                               {i + 1}. {g.layers.join(', ') || t.stray.layers} · {g.count}
                             </button>
@@ -1094,6 +1114,25 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
               {t.inspector.showMeasureLabels}
             </label>
 
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-slate-300">{t.inspector.measureLabelSize}</span>
+              <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/10">
+                {[12, 14, 17, 21].map((px, i) => (
+                  <button
+                    key={px}
+                    onClick={() => onChangeMeasureLabelSize(px)}
+                    aria-pressed={measureLabelSize === px}
+                    className={`px-2.5 py-1 rounded-md transition-colors ${
+                      measureLabelSize === px ? 'bg-sky-500 text-slate-950 font-semibold' : 'text-slate-400 hover:text-slate-200'
+                    }`}
+                    style={{ fontSize: `${10 + i * 2}px` }}
+                  >
+                    A
+                  </button>
+                ))}
+              </div>
+            </div>
+
             {measurements.length === 0 ? (
               <div className="py-8 text-center space-y-2 border border-dashed border-white/10 rounded-lg px-4">
                 <Ruler className="w-7 h-7 text-slate-500 mx-auto" />
@@ -1117,9 +1156,13 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 <div className="divide-y divide-white/[0.06]">
                   {measurements.map((m, i) => (
                     <div
-                      key={m.id}
+                      key={m.id + (flashMeasureId?.id === m.id ? `:${flashMeasureId.n}` : '')}
+                      data-measure-id={m.id}
+                      ref={flashMeasureId?.id === m.id ? (el) => el?.scrollIntoView({ block: 'nearest' }) : undefined}
                       onClick={() => onFocusMeasurement(m)}
-                      className="py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/[0.04] cursor-pointer flex items-center justify-between gap-2"
+                      className={`py-2.5 px-2 -mx-2 rounded-lg hover:bg-white/[0.04] cursor-pointer flex items-center justify-between gap-2 ${
+                        flashMeasureId?.id === m.id ? 'kubiro-flash' : ''
+                      }`}
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-sky-300 font-mono tabular-nums">

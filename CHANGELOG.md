@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.12.0] - 2026-12-12
+
+### Added
+- Axis compass (top left): shows how the world axes X, Y (north) and Z (up) point on screen, so the camera rotation is always visible.
+- Far-away clusters of a drawing now work as switchable "sheets": clicking a red marker (or an entry in the Models tab) makes that cluster the active one, the grid and framing follow it and the rest is hidden; the main drawing then shows as a marker and as a "Main drawing" entry to come back.
+- Measurement label size setting (4 sizes, Measure tab), remembered locally and dropped after 30 days without use.
+- Clicking a measurement line in the viewport opens the Measure tab and flashes that entry.
+
+### Changed
+- Measurement labels are larger by default.
+- Jumping to a far-away cluster keeps the current view direction (a top view stays a top view).
+
 ## [1.11.0] - 2026-12-12
 
 ### Added

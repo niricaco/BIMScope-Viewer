@@ -38,3 +38,11 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(148, 163, 184, 0.4);
 }
+
+@keyframes kubiro-flash {
+  0%, 100% { background-color: transparent; }
+  25%, 75% { background-color: rgba(56, 189, 248, 0.35); }
+}
+.kubiro-flash {
+  animation: kubiro-flash 1.6s ease-in-out 1;
+}

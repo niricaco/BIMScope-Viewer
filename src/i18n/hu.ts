@@ -121,6 +121,7 @@ export const hu = {
     noClashesFound: 'Nem található ütközés a megadott beállításokkal!',
     measureTitle: '3D Pont-Pont Mérések',
     unitSystem: 'Egységrendszer:',
+    measureLabelSize: 'Felirat mérete',
     showMeasureLabels: 'Feliratok mutatása',
     clearMeasurements: 'Összes törlése',
     noMeasurements: 'Még nincs rögzített mérés',
@@ -248,6 +249,7 @@ export const hu = {
     title: 'Távoli objektumok',
     hint: 'Ezek az objektumok messze vannak a rajz fő részétől (talán egy kósza pont vagy elcsúszott rajzrész). A modellben maradnak, pirossal jelöltük őket.',
     layers: 'Rétegek',
+    main: 'Fő rajz',
   },
   storage: {
     title: 'Tárhely',

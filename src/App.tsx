@@ -1,3 +1,4 @@
+import { readMeasureLabelSize, writeMeasureLabelSize } from './utils/measureLabelSetting';
 import { CategoryColorMap, loadCategoryColors, saveCategoryColors } from './utils/categoryColors';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
@@ -176,6 +177,14 @@ export default function App() {
   // Selection & Measurements
   const [selectedElement, setSelectedElement] = useState<IfcElementRecord | null>(null);
   const [measurements, setMeasurements] = useState<MeasurementRecord[]>([]);
+  const [measureLabelSize, setMeasureLabelSize] = useState<number>(() => readMeasureLabelSize());
+  const changeMeasureLabelSize = (px: number) => {
+    setMeasureLabelSize(px);
+    writeMeasureLabelSize(px);
+  };
+  const [flashMeasure, setFlashMeasure] = useState<{ id: string; n: number } | null>(null);
+  // far-away clusters ("sheets") of CAD drawings: which one is active per model (missing = main drawing)
+  const [activeSheets, setActiveSheets] = useState<Record<string, string | null>>({});
   const [showMeasureLabels, setShowMeasureLabels] = useState<boolean>(() => {
     try {
       return localStorage.getItem('kubiro_measure_labels') !== '0';
@@ -1136,6 +1145,20 @@ export default function App() {
     setSelectedElement(elem);
   }, []);
 
+  const selectSheet = (modelId: string, sheetId: string | null) => {
+    setActiveSheets((prev) => ({ ...prev, [modelId]: sheetId }));
+    const m = models.find((x) => x.id === modelId);
+    const box = sheetId ? m?.strayGroups?.find((g) => g.id === sheetId)?.box : m?.worldBox;
+    if (box) issueCameraCommand({ type: 'focus-box', box, keepView: true });
+  };
+
+  const pickMeasurement = (id: string) => {
+    setActiveTab('measure');
+    setInspectorOpen(true);
+    setFlashMeasure({ id, n: Date.now() });
+    window.setTimeout(() => setFlashMeasure((f) => (f && f.id === id ? null : f)), 2200);
+  };
+
   const openInspectorTab = (tab: InspectorTab) => {
     setActiveTab(tab);
     setInspectorOpen(true);
@@ -1333,6 +1356,11 @@ export default function App() {
           onChangeClashStatus={handleChangeClashStatus}
           onExportClashesCsv={handleExportClashesCsv}
           measurements={measurements}
+          measureLabelSize={measureLabelSize}
+          onChangeMeasureLabelSize={changeMeasureLabelSize}
+          flashMeasureId={flashMeasure}
+          activeSheets={activeSheets}
+          onSelectSheet={selectSheet}
           showMeasureLabels={showMeasureLabels}
           onToggleMeasureLabels={() => setShowMeasureLabels((v) => !v)}
           unitSystem={unitSystem}
@@ -1377,6 +1405,10 @@ export default function App() {
             onToggleMeasure={() => setActiveTool((tool) => (tool === 'measure' ? 'select' : 'measure'))}
             measurements={measurements}
             showMeasureLabels={showMeasureLabels}
+            measureLabelSize={measureLabelSize}
+            activeSheets={activeSheets}
+            onSelectSheet={selectSheet}
+            onPickMeasurement={pickMeasurement}
             onSelectElement={handleSelectElement}
             onAddMeasurement={handleAddMeasurement}
             onPointerLockChange={setPointerLocked}
