@@ -102,7 +102,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   ] as const;
 
   return (
-    <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-full">
+    <div className="pointer-events-none absolute bottom-4 inset-x-2 z-20 flex flex-col items-center">
       {/* Collapse / Expand toggle */}
       <button
         onClick={onToggleCollapse}
@@ -123,7 +123,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
       </button>
 
       {!collapsed && (
-        <div className="pointer-events-auto relative flex flex-col items-center gap-2">
+        <div className="pointer-events-auto relative flex flex-col items-center gap-2 max-w-full min-w-0">
           {/* Background Color Popover */}
           {bgPickerOpen && (
             <div className="px-3.5 py-2.5 rounded-xl bg-[#141922]/98 border border-white/15 shadow-2xl flex flex-wrap items-center gap-2.5">

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.18.2] - 2026-12-12
+
+### Fixed
+- The bottom toolbar stays inside the 3D area (it scrolls sideways when the area is narrow) and no longer slides under the sidebar or the document panel; the document panel leaves the 3D area at least ~460 px.
+
 ## [1.18.1] - 2026-12-12
 
 - **Document panel: links and toolbar.** External links in a PDF open in a new tab. The bottom toolbar fits the viewport width and no longer runs under an open document panel.

@@ -1869,7 +1869,7 @@ export default function App() {
           <DocPanel
             docs={docs}
             activeId={activeDocId}
-            width={docWidth}
+            width={clampDocWidth(docWidth, inspectorOpen ? sidebarWidth : 0)}
             onWidthChange={setDocWidth}
             onWidthCommit={commitDocWidth}
             onSelect={setActiveDocId}

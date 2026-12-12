@@ -11,8 +11,9 @@ export interface DocItem {
 }
 
 export const DOC_DEFAULT_WIDTH = 480;
-export const clampDocWidth = (w: number) =>
-  Math.round(Math.max(300, Math.min(w, 1100, window.innerWidth * 0.7)));
+/** The 3D area keeps at least ~460 px: the panel may take what the window has left after the sidebar. */
+export const clampDocWidth = (w: number, sidebar = 340) =>
+  Math.round(Math.max(240, Math.min(w, 1100, window.innerWidth * 0.7, window.innerWidth - sidebar - 460)));
 
 interface ViewerApi {
   currentPageNumber: number;
@@ -211,7 +212,7 @@ export const DocPanel: React.FC<Props> = ({
           let last = startW;
           const move = (ev: PointerEvent) => {
             if (ev.pointerId !== id) return;
-            last = clampDocWidth(startW - (ev.clientX - startX));
+            last = clampDocWidth(startW - (ev.clientX - startX), 340);
             onWidthChange(last);
           };
           const end = (ev: PointerEvent) => {
