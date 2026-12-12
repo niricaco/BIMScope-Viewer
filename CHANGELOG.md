@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.13.0] - 2026-12-12
+
+### Added
+- 2D drawings (DWG/DXF) are now selectable like any other model: click a line, polyline, circle, block or text to select it. The entity is highlighted and the properties panel shows type, layer, handle, colour, linetype, lineweight, length, area, radius, text content, block name and block attributes, position.
+- ARCHITECTURE.md: the rule that selection, properties, layers, measuring, clusters and navigation work the same for every format, and a checklist for adding a format. An e2e test checks selection for GLB and DXF fixtures.
+
 ## [1.12.1] - 2026-12-12
 
 ### Changed

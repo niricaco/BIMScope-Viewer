@@ -1394,6 +1394,7 @@ export default function App() {
             sectionEnabled={sectionEnabled}
             sectionPlanes={sectionPlanes}
             selectedElementId={selectedElement?.id ?? null}
+            selectedElement={selectedElement}
             clashes={clashes}
             activeClashId={activeClashId}
             isolateClashes={isolateClashes}

@@ -46,6 +46,8 @@ export interface IfcElementRecord {
   renderInstances: ElementRenderInstance[];
   worldBox: THREE.Box3;
   propertySets: IfcPropertySetInfo[];
+  /** Drawing entities (DWG/DXF): the picked entity's outline, drawn as the selection highlight. */
+  cadHighlight?: { positions: Float32Array; unit: number; offset: THREE.Vector3 };
 }
 
 export interface IfcLayerSummary {
@@ -100,6 +102,8 @@ export interface LoadedIfcModel {
   strayGroups?: StrayGroup[];
   /** Structure report of a CAD drawing (counts and extents only), copied from the Models tab for bug reports. */
   diagnostics?: (includeNames: boolean) => unknown;
+  /** Drawings (DWG/DXF): builds the shared element record for one drawing entity (picking). */
+  pickEntity?: (ent: number) => IfcElementRecord | null;
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;

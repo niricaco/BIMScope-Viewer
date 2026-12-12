@@ -409,3 +409,32 @@ test('diagnostics of a drawing can be copied without names or text', async ({ pa
   expect(text).not.toContain('ROOM 101');
   expect(text).not.toContain('PLAN');
 });
+
+// General rule: selection and the properties panel work the same for every format (see ARCHITECTURE.md).
+for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
+  test(`click selects an object and shows its properties: ${fixture}`, async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 800 });
+    await page.setInputFiles('input[type=file]', `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    await page.waitForTimeout(1500);
+    const box = await canvasBox(page);
+    let selected = false;
+    if (fixture === 'layers.dxf') {
+      // thin lines: aim at the left edge of the outline rectangle (fixed 1400x800 viewport, drawing is framed)
+      for (const px of [866, 867, 868, 869, 870]) {
+        await page.mouse.click(px, 340);
+        await page.waitForTimeout(100);
+        if ((await page.getByText('Bounding Box').count()) > 0) selected = true;
+        if (selected) break;
+      }
+    }
+    for (let y = 0.15; y < 0.9 && !selected; y += 0.04) {
+      for (let x = 0.1; x < 0.9 && !selected; x += 0.04) {
+        await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+        await page.waitForTimeout(80);
+        selected = (await page.getByText('Bounding Box').count()) > 0;
+      }
+    }
+    expect(selected).toBe(true);
+  });
+}

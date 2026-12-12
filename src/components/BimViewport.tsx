@@ -57,6 +57,8 @@ interface BimViewportProps {
   sectionEnabled: boolean;
   sectionPlanes: SectionPlanesState;
   selectedElementId: string | null;
+  /** The selected record itself (needed for drawing entities, which are not kept in the model's element map). */
+  selectedElement?: IfcElementRecord | null;
   clashes: ClashRecord[];
   activeClashId: string | null;
   isolateClashes: boolean;
@@ -94,6 +96,25 @@ interface StrayMark {
   modelId: string;
   /** null = the main drawing of the model. */
   sheetId: string | null;
+}
+
+/** Clipping planes of a drawing's lines/text: the section planes plus, while a far-away cluster ("sheet") is active, its box. */
+function cadPlanesFor(model: LoadedIfcModel, section: THREE.Plane[], activeSheets?: Record<string, string | null>): THREE.Plane[] {
+  const sid = activeSheets?.[model.id];
+  const g = sid ? model.strayGroups?.find((x) => x.id === sid) : undefined;
+  if (!g) return section;
+  const d = g.box.min.distanceTo(g.box.max);
+  const pad = Math.max(d * 0.02, 0.05);
+  const { min, max } = g.box;
+  return [
+    ...section,
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), -(min.x - pad)),
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), max.x + pad),
+    new THREE.Plane(new THREE.Vector3(0, 1, 0), -(min.y - pad)),
+    new THREE.Plane(new THREE.Vector3(0, -1, 0), max.y + pad),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), -(min.z - pad)),
+    new THREE.Plane(new THREE.Vector3(0, 0, -1), max.z + pad),
+  ];
 }
 
 interface ProjectedLabel {
@@ -252,6 +273,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   sectionEnabled,
   sectionPlanes,
   selectedElementId,
+  selectedElement,
   clashes,
   activeClashId,
   isolateClashes,
@@ -1349,15 +1371,19 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // endpoints and midpoints within a few screen pixels, otherwise to the line itself.
     const pickCadLine = (clientX: number, clientY: number, enableSnap: boolean): SnapResult | null => {
       const lines: THREE.LineSegments[] = [];
+      const lineModel = new Map<THREE.Object3D, LoadedIfcModel>();
+      const textMeshes: { mesh: THREE.Object3D; model: LoadedIfcModel }[] = [];
       for (const m of stateRef.current.models) {
         if (!m.visible) continue;
         for (const child of m.group.children) {
           if (child.userData.cadLayer === undefined || !child.visible) continue;
-          if (!(child as THREE.LineSegments).isLineSegments) continue;
-          lines.push(child as THREE.LineSegments);
+          if ((child as THREE.LineSegments).isLineSegments) {
+            lines.push(child as THREE.LineSegments);
+            lineModel.set(child, m);
+          } else if (child.userData.cadTexts) textMeshes.push({ mesh: child, model: m });
         }
       }
-      if (lines.length === 0) return null;
+      if (lines.length === 0 && textMeshes.length === 0) return null;
       const rect = renderer.domElement.getBoundingClientRect();
       const h = Math.max(1, rect.height);
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
@@ -1379,6 +1405,48 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
       raycaster.params.Line.threshold = prevThr;
+      if (!best && !enableSnap) {
+        // selection click on drawing text: the pointer inside a text line's rectangle
+        const rect2 = renderer.domElement.getBoundingClientRect();
+        const toPx = (v: THREE.Vector3) => {
+          const p = v.clone().project(camera);
+          if (p.z > 1 || p.z < -1) return null;
+          return { x: rect2.left + ((p.x + 1) / 2) * rect2.width, y: rect2.top + ((1 - p.y) / 2) * rect2.height };
+        };
+        for (const { mesh, model } of textMeshes) {
+          if (!model.pickEntity) continue;
+          const items = mesh.userData.cadTexts as { s: string; o: number[]; x: number[]; y: number[]; ha: number; e?: number }[];
+          for (const t of items) {
+            if (t.e === undefined) continue;
+            const w = Math.max(1, t.s.length * 0.6);
+            const sx = t.ha === 1 ? -w / 2 : t.ha === 2 ? -w : 0;
+            const corner = (a: number, b: number) =>
+              new THREE.Vector3(
+                t.o[0] + t.x[0] * (sx + a) + t.y[0] * b,
+                t.o[1] + t.x[1] * (sx + a) + t.y[1] * b,
+                t.o[2] + t.x[2] * (sx + a) + t.y[2] * b
+              )
+                .multiplyScalar(mesh.scale.x)
+                .add(mesh.position);
+            const p0 = toPx(corner(0, 0));
+            const p1 = toPx(corner(w, 1));
+            if (!p0 || !p1) continue;
+            const minX = Math.min(p0.x, p1.x) - 4;
+            const maxX = Math.max(p0.x, p1.x) + 4;
+            const minY = Math.min(p0.y, p1.y) - 4;
+            const maxY = Math.max(p0.y, p1.y) + 4;
+            if (clientX >= minX && clientX <= maxX && clientY >= minY && clientY <= maxY) {
+              const element = model.pickEntity(t.e);
+              if (element) {
+                const c = element.worldBox.getCenter(new THREE.Vector3());
+                const hit = { distance: camera.position.distanceTo(c), point: c, object: mesh } as unknown as THREE.Intersection;
+                return { hit, element, point: c, snapped: false };
+              }
+            }
+          }
+        }
+        return null;
+      }
       if (!best) return null;
       const pt = best.point.clone();
       let snapped = false;
@@ -1399,7 +1467,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           }
         }
       }
-      return { hit: best, element: null, point: pt, snapped };
+      let element: IfcElementRecord | null = null;
+      const pm = lineModel.get(line);
+      const segEnt = line.userData.segEnt as Uint32Array | undefined;
+      if (pm?.pickEntity && segEnt && typeof best.index === 'number') {
+        const ent = segEnt[Math.floor(best.index / 2)];
+        if (ent !== undefined) element = pm.pickEntity(ent);
+      }
+      return { hit: best, element, point: pt, snapped };
     };
 
     const raycastWithSnap = (
@@ -1961,24 +2036,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     // cluster ("sheet") is active, everything outside its box is clipped away.
     let sheetClip = false;
     for (const model of models) {
-      const sid = activeSheets?.[model.id];
-      const g = sid ? model.strayGroups?.find((x) => x.id === sid) : undefined;
-      let cadPlanes = nextActive;
-      if (g) {
-        sheetClip = true;
-        const d = g.box.min.distanceTo(g.box.max);
-        const pad = Math.max(d * 0.02, 0.05);
-        const { min, max } = g.box;
-        cadPlanes = [
-          ...nextActive,
-          new THREE.Plane(new THREE.Vector3(1, 0, 0), -(min.x - pad)),
-          new THREE.Plane(new THREE.Vector3(-1, 0, 0), max.x + pad),
-          new THREE.Plane(new THREE.Vector3(0, 1, 0), -(min.y - pad)),
-          new THREE.Plane(new THREE.Vector3(0, -1, 0), max.y + pad),
-          new THREE.Plane(new THREE.Vector3(0, 0, 1), -(min.z - pad)),
-          new THREE.Plane(new THREE.Vector3(0, 0, -1), max.z + pad),
-        ];
-      }
+      const cadPlanes = cadPlanesFor(model, nextActive, activeSheets);
+      if (cadPlanes !== nextActive) sheetClip = true;
       for (const child of model.group.children) {
         if (child.userData.cadLayer === undefined) continue;
         const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
@@ -2058,8 +2117,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (cadLayer === undefined) continue;
         child.visible = !hiddenTypes.has(cadLayer) && !hiddenStoreys.has(model.storeys[0]?.name ?? '');
         const lm = (child as THREE.LineSegments).material as THREE.LineBasicMaterial;
-        const changed = (lm.clippingPlanes?.length ?? 0) !== ref.activeClipPlanes.length;
-        lm.clippingPlanes = ref.activeClipPlanes;
+        const planes = cadPlanesFor(model, ref.activeClipPlanes, activeSheets);
+        const changed = (lm.clippingPlanes?.length ?? 0) !== planes.length;
+        lm.clippingPlanes = planes;
         if (changed) lm.needsUpdate = true;
       }
 
@@ -2113,13 +2173,27 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     while (ref.selectionGroup.children.length > 0) {
       const ch = ref.selectionGroup.children[0];
       ref.selectionGroup.remove(ch);
-      if (ch instanceof THREE.LineSegments) {
+      if (ch instanceof THREE.LineSegments || ch instanceof LineSegments2) {
         ch.geometry.dispose();
         if (Array.isArray(ch.material)) ch.material.forEach((m) => m.dispose());
         else ch.material.dispose();
       }
     }
-    if (selectedRecord) {
+    if (!selectedRecord && selectedElement && selectedElement.cadHighlight && selectedElement.id === selectedElementId) {
+      selectedRecord = selectedElement;
+    }
+    if (selectedRecord?.cadHighlight) {
+      const hl = selectedRecord.cadHighlight;
+      const geo = new LineSegmentsGeometry().setPositions(hl.positions);
+      const mat = new LineMaterial({ color: 0xffb020, linewidth: 3.5, depthTest: false, transparent: true });
+      mat.resolution.set(Math.max(1, ref.renderer.domElement.clientWidth), Math.max(1, ref.renderer.domElement.clientHeight));
+      const line = new LineSegments2(geo, mat);
+      line.scale.setScalar(hl.unit);
+      line.position.copy(hl.offset);
+      line.renderOrder = 970;
+      line.frustumCulled = false;
+      ref.selectionGroup.add(line);
+    } else if (selectedRecord) {
       const selMat = new THREE.LineBasicMaterial({
         color: 0x38bdf8,
         depthTest: false,
@@ -2200,6 +2274,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     categoryColors,
     sectionEnabled,
     selectedElementId,
+    selectedElement,
+    activeSheets,
     clashes,
     activeClashId,
     isolateClashes,

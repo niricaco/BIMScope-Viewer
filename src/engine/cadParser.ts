@@ -7,6 +7,7 @@ import { hu } from '../i18n/hu';
 import { buildTextMesh } from './cadText';
 import { analyseBody, inlierBox } from './robustBounds';
 import { buildCadDiagnostics } from './cadDiagnostics';
+import { createCadEntityPicker } from './cadEntities';
 import { buildLabel } from '../buildInfo';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
@@ -143,7 +144,7 @@ export async function parseCadFile(
       const lines = new THREE.LineSegments(geom, mat);
       lines.scale.setScalar(unit);
       lines.position.copy(appliedOffset);
-      lines.userData = { cadLayer: layerKey };
+      lines.userData = { cadLayer: layerKey, segEnt: l.ent };
       lines.raycast = () => {};
       group.add(lines);
       box.copy(geom.boundingBox!);
@@ -155,7 +156,7 @@ export async function parseCadFile(
     if (textMesh) {
       textMesh.scale.setScalar(unit);
       textMesh.position.copy(appliedOffset);
-      textMesh.userData = { cadLayer: layerKey };
+      textMesh.userData = { cadLayer: layerKey, cadTexts: l.texts };
       group.add(textMesh);
       for (const tx of l.texts) box.expandByPoint(new THREE.Vector3(tx.o[0], tx.o[1], tx.o[2]));
     }
@@ -219,6 +220,16 @@ export async function parseCadFile(
     elements,
     types,
     strayGroups,
+    pickEntity: createCadEntityPicker({
+      layers: result.layers,
+      entities: result.entities,
+      modelId,
+      fileName,
+      unit,
+      offset: appliedOffset,
+      storeyName,
+      lang: lang === 'hu' ? 'hu' : 'en',
+    }),
     diagnostics: (includeNames: boolean) =>
       buildCadDiagnostics({
         version: buildLabel,

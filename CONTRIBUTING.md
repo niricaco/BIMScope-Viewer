@@ -43,3 +43,7 @@ Set the new version in `package.json` and add the entry to `CHANGELOG.md` under 
 - `src/components/BimViewport.tsx` — Three.js PBR viewport, Orbit + WASD walk, vertex-snap measurement, section planes
 - `src/components/InspectorPanel.tsx` — Files, Layers, Clash, Measurement and element property panels
 - `electron/main.cjs` — Electron desktop entry point
+
+## Format-agnostic behaviour
+
+Selection, properties, layers, measuring/snapping, clusters and navigation must work for every format. See [ARCHITECTURE.md](ARCHITECTURE.md) for the rule and the checklist for adding a format.

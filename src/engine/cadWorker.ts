@@ -22,6 +22,39 @@ export interface CadTextItem {
   /** Horizontal alignment: 0 left, 1 centre, 2 right. */
   ha: 0 | 1 | 2;
   rgb: [number, number, number];
+  /** Index of the entity this text belongs to (see CadEntityInfo). */
+  e?: number;
+}
+
+/** What the user sees in the properties panel for one top-level drawing entity (a pick unit). */
+export interface CadEntityInfo {
+  t: string;
+  h?: string;
+  l: string;
+  /** Colour description: "ByLayer", "ACI 5" or "#RRGGBB". */
+  c?: string;
+  lt?: string;
+  lw?: number;
+  /** Total length of the drawn lines, drawing units. */
+  len?: number;
+  /** Area, drawing units squared (circle, closed polyline). */
+  area?: number;
+  /** Radius, drawing units. */
+  r?: number;
+  /** Text content. */
+  txt?: string;
+  /** Block name (INSERT). */
+  blk?: string;
+  /** Block attributes (tag, value). */
+  at?: [string, string][];
+  /** Insertion / anchor point, drawing units (CAD axes). */
+  pos?: [number, number, number];
+  /** Number of vertices. */
+  n?: number;
+  closed?: boolean;
+  /** Rotation (degrees) and scale of an INSERT. */
+  rot?: number;
+  sc?: [number, number, number];
 }
 
 export interface CadFileDiag {
@@ -47,6 +80,8 @@ export interface CadLayerResult {
   /** RGB 0..1 per vertex. */
   colors: Float32Array;
   texts: CadTextItem[];
+  /** Entity index per line segment. */
+  ent: Uint32Array;
 }
 
 export type CadWorkerResponse =
@@ -54,6 +89,7 @@ export type CadWorkerResponse =
   | {
       type: 'done';
       layers: CadLayerResult[];
+      entities: CadEntityInfo[];
       insUnits: number;
       entityCount: number;
       skipped: Record<string, number>;
@@ -154,6 +190,109 @@ function legible(rgb: [number, number, number]): [number, number, number] {
 }
 
 /** Growable Float32Array (doubles when full): 4 bytes per value instead of 8 for number[]. */
+const polyArea = (v: { x: number; y: number }[]): number => {
+  let a = 0;
+  for (let i = 0; i < v.length; i++) {
+    const p = v[i];
+    const q = v[(i + 1) % v.length];
+    a += p.x * q.y - q.x * p.y;
+  }
+  return Math.abs(a) / 2;
+};
+
+/** Properties of a top-level entity for the properties panel (bulge arcs ignored in the area). */
+function describeEntity(raw: Record<string, unknown>): CadEntityInfo {
+  const type = String(raw.type ?? '?');
+  const info: CadEntityInfo = { t: type, l: typeof raw.layer === 'string' ? raw.layer : '0' };
+  if (raw.handle !== undefined && raw.handle !== null && raw.handle !== '') info.h = String(raw.handle).toUpperCase();
+  const ci = raw.colorIndex;
+  if (typeof raw.color === 'number' && raw.color > 0 && raw.color <= 0xffffff) {
+    info.c = `#${raw.color.toString(16).padStart(6, '0').toUpperCase()}`;
+  } else if (ci === 256 || ci === undefined) info.c = 'ByLayer';
+  else if (ci === 0) info.c = 'ByBlock';
+  else info.c = `ACI ${String(ci)}`;
+  if (typeof raw.lineType === 'string' && raw.lineType) info.lt = raw.lineType;
+  if (typeof raw.lineweight === 'number') info.lw = raw.lineweight;
+  const pt = (v: unknown): [number, number, number] | undefined => {
+    const o = v as { x?: number; y?: number; z?: number } | undefined;
+    return o && typeof o.x === 'number' && typeof o.y === 'number' ? [o.x, o.y, o.z ?? 0] : undefined;
+  };
+  switch (type) {
+    case 'LINE':
+      info.pos = pt(raw.startPoint);
+      break;
+    case 'CIRCLE':
+      info.pos = pt(raw.center);
+      info.r = raw.radius as number;
+      info.area = Math.PI * (raw.radius as number) ** 2;
+      break;
+    case 'ARC':
+      info.pos = pt(raw.center);
+      info.r = raw.radius as number;
+      break;
+    case 'LWPOLYLINE':
+    case 'POLYLINE2D':
+    case 'POLYLINE3D': {
+      const v = (raw.vertices as { x: number; y: number }[] | undefined) ?? [];
+      info.n = v.length;
+      const f = raw.flag as number;
+      info.closed = type === 'LWPOLYLINE' ? (f & 512) !== 0 : (f & 1) === 1;
+      if (info.closed && v.length > 2) info.area = polyArea(v);
+      info.pos = v.length ? [v[0].x, v[0].y, 0] : undefined;
+      break;
+    }
+    case 'TEXT':
+      info.txt = String(raw.text ?? '');
+      info.pos = pt(raw.startPoint);
+      break;
+    case 'MTEXT':
+      info.txt = cleanCadText(String(raw.text ?? ''), true).join('\n');
+      info.pos = pt(raw.insertionPoint);
+      break;
+    case 'DIMENSION':
+      info.txt = String(raw.text ?? '') || undefined;
+      info.pos = pt(raw.definitionPoint);
+      break;
+    case 'INSERT': {
+      info.blk = String(raw.name ?? '');
+      info.pos = pt(raw.insertionPoint);
+      info.rot = ((raw.rotation as number) || 0) * (180 / Math.PI);
+      info.sc = [(raw.xScale as number) || 1, (raw.yScale as number) || 1, (raw.zScale as number) || 1];
+      const at: [string, string][] = [];
+      for (const a of (raw.attribs as Record<string, unknown>[] | undefined) ?? []) {
+        const t = a.text as Record<string, unknown> | undefined;
+        const tag = String(a.tag ?? (t && t.tag) ?? '');
+        const val = t && typeof t === 'object' ? String(t.text ?? '') : '';
+        if (tag || val) at.push([tag, val]);
+      }
+      if (at.length) info.at = at;
+      break;
+    }
+    case 'POINT':
+      info.pos = pt(raw.position);
+      break;
+    default:
+      break;
+  }
+  return info;
+}
+
+class UBuf {
+  arr = new Uint32Array(2048);
+  n = 0;
+  push(v: number) {
+    if (this.n >= this.arr.length) {
+      const bigger = new Uint32Array(this.arr.length * 2);
+      bigger.set(this.arr);
+      this.arr = bigger;
+    }
+    this.arr[this.n++] = v;
+  }
+  finish(): Uint32Array {
+    return this.arr.slice(0, this.n);
+  }
+}
+
 class FBuf {
   arr = new Float32Array(4096);
   n = 0;
@@ -182,7 +321,10 @@ interface LayerBuf {
   pos: FBuf;
   col: FBuf;
   texts: CadTextItem[];
+  ent: UBuf;
 }
+const MAX_ENTITIES = 600_000;
+const LINEAR = new Set(['LINE', 'LWPOLYLINE', 'POLYLINE2D', 'POLYLINE3D', 'ARC', 'CIRCLE', 'ELLIPSE', 'SPLINE']);
 const MAX_TEXTS = 100_000;
 /** Types that are deliberately not drawn and not worth a warning. */
 const SILENT_TYPES = new Set(['VIEWPORT', 'ATTDEF', 'ATTRIB']);
@@ -235,18 +377,21 @@ async function convert(req: CadWorkerRequest) {
 
   const layers = new Map<string, LayerBuf>();
   let currentType = '';
+  let curEnt = 0;
+  let segLen = 0;
+  const entities: CadEntityInfo[] = [];
   const segmentsByType: Record<string, number> = {};
   const ext = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
   const getBuf = (layer: string): LayerBuf => {
     let b = layers.get(layer);
     if (!b) {
-      b = { pos: new FBuf(), col: new FBuf(), texts: [] };
+      b = { pos: new FBuf(), col: new FBuf(), texts: [], ent: new UBuf() };
       layers.set(layer, b);
     }
     return b;
   };
   let textCount = 0;
-  const pointList: { layer: string; rgb: [number, number, number]; x: number; y: number; z: number }[] = [];
+  const pointList: { ent: number; layer: string; rgb: [number, number, number]; x: number; y: number; z: number }[] = [];
   const skipped: Record<string, number> = {};
   let segmentCount = 0;
   let truncated = false;
@@ -259,7 +404,7 @@ async function convert(req: CadWorkerRequest) {
     }
     let buf = layers.get(layer);
     if (!buf) {
-      buf = { pos: new FBuf(), col: new FBuf(), texts: [] };
+      buf = { pos: new FBuf(), col: new FBuf(), texts: [], ent: new UBuf() };
       layers.set(layer, buf);
     }
     const p = apply(m, a.x, a.y, a.z);
@@ -280,6 +425,8 @@ async function convert(req: CadWorkerRequest) {
     const g = rgb[1] / 255;
     const bl = rgb[2] / 255;
     buf.col.push6(r, g, bl, r, g, bl);
+    buf.ent.push(curEnt);
+    segLen += Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z);
     segmentCount++;
     segmentsByType[currentType] = (segmentsByType[currentType] ?? 0) + 1;
   };
@@ -384,6 +531,7 @@ async function convert(req: CadWorkerRequest) {
         y: [ay[0] * h, ay[1] * h, ay[2] * h],
         ha,
         rgb,
+        e: curEnt,
       });
       textCount++;
     });
@@ -664,7 +812,7 @@ async function convert(req: CadWorkerRequest) {
         if (!pos) break;
         const w = apply(parent, pos.x, pos.y, pos.z);
         if (Number.isFinite(w.x) && Number.isFinite(w.y) && Math.abs(w.x) < 1e12 && Math.abs(w.y) < 1e12) {
-          pointList.push({ layer: layerName, rgb, x: w.x, y: w.y, z: w.z });
+          pointList.push({ ent: curEnt, layer: layerName, rgb, x: w.x, y: w.y, z: w.z });
         }
         break;
       }
@@ -694,7 +842,12 @@ async function convert(req: CadWorkerRequest) {
   for (const e of modelEntities) {
     entityCount++;
     typeCounts[e.type] = (typeCounts[e.type] ?? 0) + 1;
+    curEnt = entities.length < MAX_ENTITIES ? entities.length : MAX_ENTITIES - 1;
+    segLen = 0;
+    const info = describeEntity(e as unknown as Record<string, unknown>);
+    if (entities.length < MAX_ENTITIES) entities.push(info);
     process(e, ident(), { depth: 0 });
+    if (LINEAR.has(e.type) && segLen > 0 && entities.length <= MAX_ENTITIES) info.len = segLen;
   }
 
   // Points become small crosses, sized from the PDSIZE variable or the drawing extent
@@ -704,6 +857,7 @@ async function convert(req: CadWorkerRequest) {
     const size = hdr?.PDSIZE && hdr.PDSIZE > 0 ? hdr.PDSIZE / 2 : Math.max(diag * 0.004, 1e-6);
     const id = ident();
     for (const pt of pointList) {
+      curEnt = pt.ent;
       seg(pt.layer, pt.rgb, id, { x: pt.x - size, y: pt.y, z: pt.z }, { x: pt.x + size, y: pt.y, z: pt.z });
       seg(pt.layer, pt.rgb, id, { x: pt.x, y: pt.y - size, z: pt.z }, { x: pt.x, y: pt.y + size, z: pt.z });
     }
@@ -716,8 +870,9 @@ async function convert(req: CadWorkerRequest) {
     if (buf.pos.n === 0 && buf.texts.length === 0) continue;
     const positions = buf.pos.finish();
     const colors = buf.col.finish();
-    out.push({ name, positions, colors, texts: buf.texts });
-    transfer.push(positions.buffer, colors.buffer);
+    const ent = buf.ent.finish();
+    out.push({ name, positions, colors, texts: buf.texts, ent });
+    transfer.push(positions.buffer, colors.buffer, ent.buffer);
   }
   const header = db.header as unknown as Record<string, unknown> | undefined;
   let blockEntityTotal = 0;
@@ -748,7 +903,7 @@ async function convert(req: CadWorkerRequest) {
     },
   };
   post(
-    { type: 'done', layers: out, insUnits: (header?.INSUNITS as number | undefined) ?? 0, entityCount, skipped, truncated, diag },
+    { type: 'done', layers: out, entities, insUnits: (header?.INSUNITS as number | undefined) ?? 0, entityCount, skipped, truncated, diag },
     transfer
   );
 }
