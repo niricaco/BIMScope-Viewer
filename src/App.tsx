@@ -22,6 +22,7 @@ import { ClashTargetFilter, MAX_CLASH_RESULTS, runClashDetectionAsync } from './
 import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
+import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
@@ -133,7 +134,11 @@ export default function App() {
   const [walkSpeed, setWalkSpeed] = useState(initialStateRef.current?.walkSpeed ?? 6);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
-  const [unitSystem, setUnitSystem] = useState<UnitSystem>('m');
+  const [unitSystem, setUnitSystemState] = useState<UnitSystem>(() => readUnitSystem());
+  const setUnitSystem = (u: UnitSystem) => {
+    setUnitSystemState(u);
+    writeUnitSystem(u);
+  };
   const [showGrid, setShowGrid] = useState(initialStateRef.current?.showGrid ?? true);
   const [edgeProgress, setEdgeProgress] = useState<number | null>(null);
   const [showEdges, setShowEdges] = useState<boolean>(() => readEdgesSetting());
@@ -1151,7 +1156,7 @@ export default function App() {
   const handleFocusMeasurement = (m: MeasurementRecord) => {
     // fly to the measurement without turning the camera, and flash it in the viewport
     const box = new THREE.Box3().setFromPoints([new THREE.Vector3(...m.p1), new THREE.Vector3(...m.p2)]);
-    issueCameraCommand({ type: 'focus-box', box, keepView: true });
+    issueCameraCommand({ type: 'focus-measurement', box });
     setFlashMeasure({ id: m.id, n: Date.now() });
     window.setTimeout(() => setFlashMeasure((f) => (f && f.id === m.id ? null : f)), 2200);
   };
@@ -1165,6 +1170,14 @@ export default function App() {
     const m = models.find((x) => x.id === modelId);
     const box = sheetId ? m?.strayGroups?.find((g) => g.id === sheetId)?.box : m?.worldBox;
     if (box) issueCameraCommand({ type: 'focus-box', box, keepView: true });
+  };
+
+  const [flashNav, setFlashNav] = useState<{ key: string; n: number } | null>(null);
+  const navigateToSidebar = (key: string, tab: 'models' | 'layers') => {
+    setActiveTab(tab);
+    setInspectorOpen(true);
+    setFlashNav({ key, n: Date.now() });
+    window.setTimeout(() => setFlashNav((f) => (f && f.key === key ? null : f)), 2400);
   };
 
   const pickMeasurement = (id: string) => {
@@ -1284,6 +1297,15 @@ export default function App() {
           >
             {lang === 'en' ? 'HU' : 'EN'}
           </button>
+          <button
+            onClick={() => setUnitSystem(isImperial(unitSystem) ? 'm' : 'ft')}
+            className="px-2.5 py-1.5 rounded-lg bg-white/[0.06] hover:bg-white/[0.12] text-xs font-semibold text-slate-200 transition-colors tracking-wider shrink-0"
+            title={t.nav.switchUnits}
+            aria-label={t.nav.switchUnits}
+            data-testid="unit-switch"
+          >
+            {isImperial(unitSystem) ? 'ft·in' : 'm'}
+          </button>
           <PWAInstallButton />
           <button
             onClick={() => fileInputRef.current?.click()}
@@ -1374,6 +1396,7 @@ export default function App() {
           measureLabelSize={measureLabelSize}
           onChangeMeasureLabelSize={changeMeasureLabelSize}
           flashMeasureId={flashMeasure}
+          flashNav={flashNav}
           activeSheets={activeSheets}
           onSelectSheet={selectSheet}
           showMeasureLabels={showMeasureLabels}
@@ -1435,6 +1458,8 @@ export default function App() {
           {selectedElement && (
             <PropertiesPanel
               element={selectedElement}
+              modelName={models.find((m) => m.id === selectedElement.modelId)?.fileName}
+              onNavigate={navigateToSidebar}
               unitSystem={unitSystem}
               onFocus={() => {
                 if (!selectedElement.worldBox.isEmpty()) {

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [1.15.0] - 2026-12-12
+
+### Added
+- Metric / imperial switch next to the language switch (metres, cm, mm or feet-inches and decimal inches), remembered locally.
+- Measuring hints: with a first point set, the foot of the perpendicular on the hovered drawing line or face is offered as a snap and named in the status bar ("Perpendicular 90°", or "Shortest distance between parallel faces" when both faces are parallel). It snaps only when the cursor is already within a few pixels, so the cursor does not jump around.
+- Links in the properties card: the type/layer, storey and model entries open the matching entry of the left sidebar (Layers or Files tab) and flash it.
+
+### Changed
+- Clicking a measurement label bubble opens the Measure tab and flashes its row, like the line already did.
+- Clicking a measurement row in the Measure tab first slides the view so the measurement is centred (no zoom, no rotation); a second click, when it is already centred, zooms in. A measurement behind or too close to the camera is reached by moving the camera back along the view direction, never by turning it.
+- Measurement labels follow the camera on every frame with sub-pixel positions, so they no longer jump while panning or orbiting.
+
 ## [1.14.0] - 2026-12-12
 
 ### Added

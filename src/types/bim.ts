@@ -2,7 +2,7 @@ import * as THREE from 'three';
 
 export type NavMode = 'orbit' | 'walk';
 export type ActiveTool = 'select' | 'measure';
-export type UnitSystem = 'm' | 'cm' | 'mm';
+export type UnitSystem = 'm' | 'cm' | 'mm' | 'ft' | 'in';
 export type CameraPreset = 'iso' | 'top' | 'front' | 'right' | 'fit';
 export type InspectorTab = 'models' | 'layers' | 'clash' | 'measure' | 'views';
 export type SectionAxis = 'y' | 'x' | 'z';
@@ -18,6 +18,8 @@ export type SectionPlanesState = Record<SectionAxis, SectionPlaneState>;
 export interface IfcPropertyItem {
   name: string;
   value: string;
+  /** Value has a counterpart in the left sidebar: clicking it opens and flashes that entry. */
+  link?: 'type' | 'model' | 'storey';
 }
 
 export interface IfcPropertySetInfo {

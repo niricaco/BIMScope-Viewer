@@ -33,6 +33,7 @@ import {
 import { ClashTargetFilter } from '../engine/clashDetection';
 import { getIfcCategoryLabel } from '../utils/ifcCategories';
 import { formatDistance } from './BimViewport';
+import { IMPERIAL_UNITS, METRIC_UNITS, isImperial } from '../utils/units';
 import { useTranslation } from '../i18n/useTranslation';
 
 interface InspectorPanelProps {
@@ -113,6 +114,8 @@ interface InspectorPanelProps {
 
   // Measurements
   measurements: MeasurementRecord[];
+  /** Item to reveal and flash (from a link in the properties card). */
+  flashNav?: { key: string; n: number } | null;
   showMeasureLabels: boolean;
   measureLabelSize: number;
   onChangeMeasureLabelSize: (px: number) => void;
@@ -262,6 +265,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     measurements,
     showMeasureLabels,
     onToggleMeasureLabels,
+    flashNav,
     measureLabelSize,
     onChangeMeasureLabelSize,
     flashMeasureId,
@@ -320,6 +324,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
   }, [models]);
 
   if (!open) return null;
+
+  /** Marks a row as a navigation target; the flashed one scrolls into view. */
+  const navAttrs = (key: string) => ({
+    'data-nav': key,
+    ref: flashNav?.key === key ? (el: HTMLElement | null) => el?.scrollIntoView({ block: 'center' }) : undefined,
+  });
 
   const tabs: { id: InspectorTab; label: string; count?: number }[] = [
     { id: 'models', label: t.inspector.modelsTab, count: models.length },
@@ -463,7 +473,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             ) : (
               <div className="divide-y divide-white/[0.06]">
                 {models.map((m) => (
-                  <div key={m.id} className="py-3 first:pt-0 space-y-2.5">
+                  <div key={m.id + (flashNav?.key === `model:${m.id}` ? `:${flashNav.n}` : '')} {...navAttrs(`model:${m.id}`)} className={`py-3 first:pt-0 space-y-2.5 ${flashNav?.key === `model:${m.id}` ? 'kubiro-flash' : ''}`}>
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-slate-100 truncate">
@@ -639,8 +649,9 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                 <div className="divide-y divide-white/[0.05]">
                   {aggregatedTypes.map((layer) => (
                     <div
-                      key={layer.ifcType}
-                      className="py-2 flex items-center justify-between gap-2"
+                      key={layer.ifcType + (flashNav?.key === `type:${layer.ifcType}` ? `:${flashNav.n}` : '')}
+                      {...navAttrs(`type:${layer.ifcType}`)}
+                      className={`py-2 flex items-center justify-between gap-2 ${flashNav?.key === `type:${layer.ifcType}` ? 'kubiro-flash' : ''}`}
                     >
                       <button
                         onClick={() => onToggleTypeVisibility(layer.ifcType)}
@@ -711,9 +722,10 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                     const visible = !hiddenStoreys.has(st.name);
                     return (
                       <button
-                        key={st.name}
+                        key={st.name + (flashNav?.key === `storey:${st.name}` ? `:${flashNav.n}` : '')}
+                        {...navAttrs(`storey:${st.name}`)}
                         onClick={() => onToggleStoreyVisibility(st.name)}
-                        className="w-full py-2 flex items-center justify-between gap-2 text-left group"
+                        className={`w-full py-2 flex items-center justify-between gap-2 text-left group ${flashNav?.key === `storey:${st.name}` ? 'kubiro-flash' : ''}`}
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
@@ -1088,7 +1100,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
             <div className="flex items-center justify-between gap-2 pb-3 border-b border-white/[0.08]">
               <span className="text-xs text-slate-300">{t.inspector.unitSystem}</span>
               <div className="flex items-center gap-1 p-0.5 bg-[#0E1116] rounded-lg border border-white/10">
-                {(['m', 'cm', 'mm'] as UnitSystem[]).map((u) => (
+                {(isImperial(unitSystem) ? IMPERIAL_UNITS : METRIC_UNITS).map((u) => (
                   <button
                     key={u}
                     onClick={() => onChangeUnitSystem(u)}

@@ -420,9 +420,10 @@ for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
     const box = await canvasBox(page);
     let selected = false;
     if (fixture === 'layers.dxf') {
-      // thin lines: aim at the left edge of the outline rectangle (fixed 1400x800 viewport, drawing is framed)
-      for (const px of [866, 867, 868, 869, 870]) {
-        await page.mouse.click(px, 340);
+      // thin lines: zoom-extents (deterministic framing), then aim at the left edge of the outline rectangle
+      await fitView(page);
+      for (const px of [378, 379, 380, 381, 382]) {
+        await page.mouse.click(px, 400);
         await page.waitForTimeout(100);
         if ((await page.getByText('Bounding Box').count()) > 0) selected = true;
         if (selected) break;
@@ -438,6 +439,13 @@ for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
     expect(selected).toBe(true);
   });
 }
+
+// Zoom extents (double middle click) gives a deterministic framing for pixel-aimed tests.
+const fitView = async (page: Page) => {
+  await page.waitForTimeout(1500);
+  await page.mouse.dblclick(900, 500, { button: 'middle' });
+  await page.waitForTimeout(2800);
+};
 
 // General rule, part 2: layers list, selection, properties and measuring work for every mesh format.
 for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae', 'two-boxes.3mf', 'box.step']) {
@@ -473,19 +481,52 @@ for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae
   });
 }
 
-test('measuring snaps to drawing lines in a DXF', async ({ page }) => {
+test('measuring snaps to drawing lines in a DXF and offers the perpendicular', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
   await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
   await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(2000);
+  await fitView(page);
   await page.getByRole('button', { name: 'Measure', exact: true }).last().click();
-  // the left edge of the outline rectangle (see the selection test above)
-  await page.mouse.move(868, 300);
+  // first point on the top edge, cursor near (not exactly on) the bottom edge: the foot of the perpendicular is offered
+  await page.mouse.move(440, 131);
   await page.waitForTimeout(150);
-  await page.mouse.click(868, 300);
-  await page.mouse.move(868, 380);
-  await page.waitForTimeout(150);
-  await page.mouse.click(868, 380);
+  await page.mouse.click(440, 131);
+  await page.mouse.move(432, 718);
+  await page.waitForTimeout(200);
+  await page.mouse.move(433, 718);
+  await expect(page.getByText(/Perpendicular \(90/)).toBeVisible({ timeout: 5000 });
+  await page.mouse.click(433, 718);
   await page.getByRole('complementary').getByRole('button', { name: /^Measure/ }).first().click();
   await expect(page.getByText(/M-1/).first()).toBeVisible({ timeout: 10_000 });
+});
+
+test('unit switch next to the language switch, remembered', async ({ page }) => {
+  const sw = page.getByTestId('unit-switch');
+  await expect(sw).toHaveText('m');
+  await sw.click();
+  await expect(sw).toHaveText('ft·in');
+  expect(await page.evaluate(() => localStorage.getItem('kubiro_unit_system'))).toBe('ft');
+  await page.reload();
+  await expect(page.getByTestId('unit-switch')).toHaveText('ft·in');
+});
+
+test('properties card links open the matching entry in the left sidebar', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
+  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await page.waitForTimeout(1500);
+  const box = await canvasBox(page);
+  let selected = false;
+  for (let y = 0.15; y < 0.9 && !selected; y += 0.04) {
+    for (let x = 0.1; x < 0.9 && !selected; x += 0.04) {
+      await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
+      await page.waitForTimeout(80);
+      selected = (await page.getByTestId('properties-panel').count()) > 0;
+    }
+  }
+  expect(selected).toBe(true);
+  await page.getByTestId('link-type').click();
+  await expect(page.locator('[data-nav^="type:"]').first()).toBeVisible();
+  await page.getByTestId('link-model').click();
+  await expect(page.locator('[data-nav^="model:"]').first()).toBeVisible();
 });

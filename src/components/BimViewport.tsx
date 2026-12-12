@@ -28,7 +28,7 @@ import {
 } from '../types/bim';
 
 export interface CameraCommand {
-  type: CameraPreset | 'focus-box' | 'focus-point' | 'viewpoint';
+  type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint';
   position?: [number, number, number];
   target?: [number, number, number];
   box?: THREE.Box3;
@@ -296,6 +296,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
+  // label elements and their world anchors: positions are refreshed every frame, straight on the DOM node
+  const labelEls = useRef(new Map<string, HTMLDivElement>());
+  const labelWorld = useRef(new Map<string, THREE.Vector3>());
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
   const flashRef = useRef(flashMeasureId);
   flashRef.current = flashMeasureId;
@@ -313,6 +316,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     mq.addEventListener('change', update);
     return () => mq.removeEventListener('change', update);
   }, []);
+  const [snapHint, setSnapHint] = useState<string | null>(null);
   const [snapKind, setSnapKind] = useState<'none' | 'surface' | 'vertex'>('none');
 
   const lastCameraSeqRef = useRef<number | null>(null);
@@ -752,6 +756,25 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       frameId = window.setTimeout(poll, 5);
     }
 
+    /** Keeps the measurement labels glued to their anchors on every frame (no React round trip, sub-pixel). */
+    function moveLabels() {
+      const el = containerRef.current;
+      if (!el || labelEls.current.size === 0) return;
+      const w = el.clientWidth || 1;
+      const h = el.clientHeight || 1;
+      const v = new THREE.Vector3();
+      camera.updateMatrixWorld();
+      for (const [id, node] of labelEls.current) {
+        const world = labelWorld.current.get(id);
+        if (!world) continue;
+        v.copy(world).project(camera);
+        if (v.z > 1 || v.z < -1) continue;
+        const x = ((v.x + 1) / 2) * w;
+        const y = ((1 - v.y) / 2) * h;
+        node.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) translate(-50%, -120%)`;
+      }
+    }
+
     function updateProjectedLabels() {
       const s = stateRef.current;
       const ref = sceneRefs.current;
@@ -775,7 +798,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       const ptr = pointerPos.current;
       const cands: {
         id: string; x: number; y: number; text: string; subtext?: string;
-        camDist: number; hovered: boolean; w: number; h: number;
+        camDist: number; hovered: boolean; w: number; h: number; world: THREE.Vector3;
       }[] = [];
       for (const m of s.measurements) {
         const a = projectPoint(new THREE.Vector3(m.p1[0], m.p1[1], m.p1[2]));
@@ -801,14 +824,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const mid3 = new THREE.Vector3((m.p1[0] + m.p2[0]) / 2, (m.p1[1] + m.p2[1]) / 2, (m.p1[2] + m.p2[2]) / 2);
         cands.push({
           id: m.id, x: mx, y: my, text, subtext,
-          camDist: mid3.distanceTo(camera.position), hovered,
+          camDist: mid3.distanceTo(camera.position), hovered, world: mid3,
           w: Math.max(text.length * 7.5, subtext ? subtext.length * 6 : 0) + 22,
           h: subtext ? 44 : 24,
         });
       }
       // Overlaps: hovered first, then nearer to the camera wins
+      const worldMap = new Map<string, THREE.Vector3>();
       for (const c of declutterLabels(cands)) {
         next.push({ id: c.id, x: c.x, y: c.y, text: c.text, subtext: c.subtext });
+        worldMap.set(c.id, c.world);
       }
 
       if (ref.pendingPoint && ref.hoverPoint && s.activeTool === 'measure') {
@@ -817,6 +842,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const d = ref.pendingPoint.distanceTo(ref.hoverPoint);
         // no "0.000 m" while the cursor still sits on the first point
         if (pos && d >= 0.001) {
+          worldMap.set('preview', mid);
           next.push({
             id: 'preview',
             x: pos.x,
@@ -827,6 +853,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
 
+      labelWorld.current = worldMap;
       setProjectedLabels(next);
 
       {
@@ -934,6 +961,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           controls.update();
         }
         updateMeasureMarkers();
+        moveLabels();
         renderFrame();
 
         const now = performance.now();
@@ -1116,6 +1144,34 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           transition.targetPos.copy(center).addScaledVector(dir, dist);
         } else {
           transition.targetPos.copy(center).add(new THREE.Vector3(dist * 0.68, dist * 0.52, dist * 0.68));
+        }
+        transition.keepOrientation = false;
+        transition.active = true;
+      } else if (cmd.type === 'focus-measurement' && cmd.box) {
+        // First click: slide the view so the measurement is centred (no zoom, no rotation); if it is
+        // already centred, the next click zooms in on it. Never turns the camera.
+        cmd.box.getCenter(center);
+        cmd.box.getSize(size);
+        const viewDir = camera.getWorldDirection(new THREE.Vector3());
+        const rel = center.clone().sub(camera.position);
+        const depth = rel.dot(viewDir);
+        const ndc = center.clone().project(camera);
+        const centred = depth > 0 && Math.hypot(ndc.x, ndc.y) < 0.12;
+        if (centred) {
+          const radius = Math.max(size.length() * 0.5, 1.5);
+          const fovRad = THREE.MathUtils.degToRad(camera.fov);
+          const fitV = radius / Math.sin(fovRad / 2);
+          const fitH = fitV / Math.max(camera.aspect, 0.5);
+          const dist = Math.max(fitV, fitH) * 1.15;
+          transition.targetLook.copy(center);
+          transition.targetPos.copy(center).addScaledVector(viewDir, -dist);
+        } else {
+          const shift = rel.clone().addScaledVector(viewDir, -depth); // sideways part only
+          const minDepth = Math.max(camera.position.distanceTo(controls.target) * 0.5, size.length() * 1.5, 1.5);
+          const back = depth < minDepth ? minDepth - depth : 0; // behind / too close: push the camera back
+          shift.addScaledVector(viewDir, -back);
+          transition.targetPos.copy(camera.position).add(shift);
+          transition.targetLook.copy(controls.target).add(shift);
         }
         transition.keepOrientation = false;
         transition.active = true;
@@ -1365,6 +1421,9 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       element: IfcElementRecord | null;
       point: THREE.Vector3;
       snapped: boolean;
+      /** Hit drawing line (world space) and hit face normal (world), used for perpendicular hints. */
+      seg?: { a: THREE.Vector3; b: THREE.Vector3 };
+      normal?: THREE.Vector3;
     };
 
     // Picks the nearest visible 2D drawing line (DWG/DXF) under the pointer; snaps to
@@ -1474,7 +1533,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         const ent = segEnt[Math.floor(best.index / 2)];
         if (ent !== undefined) element = pm.pickEntity(ent);
       }
-      return { hit: best, element, point: pt, snapped };
+      return { hit: best, element, point: pt, snapped, seg: posAttr && typeof best.index === 'number' ? { a: new THREE.Vector3().fromBufferAttribute(posAttr, best.index).applyMatrix4(line.matrixWorld), b: new THREE.Vector3().fromBufferAttribute(posAttr, best.index + 1).applyMatrix4(line.matrixWorld) } : undefined };
     };
 
     const raycastWithSnap = (
@@ -1561,7 +1620,56 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         }
       }
 
-      return { hit, element: foundElement, point: pt, snapped };
+      let normal: THREE.Vector3 | undefined;
+      if (enableVertexSnap && hit.face && hit.object instanceof THREE.Mesh) {
+        if (hit.object instanceof THREE.BatchedMesh && typeof hit.batchId === 'number') {
+          hit.object.getMatrixAt(hit.batchId, _instMat);
+          _instMat.premultiply(hit.object.matrixWorld);
+        } else _instMat.copy(hit.object.matrixWorld);
+        normal = hit.face.normal.clone().transformDirection(_instMat);
+      }
+      return { hit, element: foundElement, point: pt, snapped, normal };
+    };
+
+    // Smart hints while measuring: with a first point set, the foot of the perpendicular on the hovered line or
+    // face is offered as a snap, only when the cursor is already close to it (so the cursor does not jump around).
+    let pendingNormal: THREE.Vector3 | null = null;
+    const measureSnap = (clientX: number, clientY: number): (SnapResult & { hint: string | null }) | null => {
+      const res = raycastWithSnap(clientX, clientY, true);
+      if (!res) return null;
+      const ref = sceneRefs.current;
+      const pending = ref?.pendingPoint;
+      if (!pending || res.snapped) return { ...res, hint: null };
+      const rect = renderer.domElement.getBoundingClientRect();
+      const toPx = (v: THREE.Vector3) => {
+        const p = v.clone().project(camera);
+        return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height, ok: p.z > -1 && p.z < 1 };
+      };
+      let cand: THREE.Vector3 | null = null;
+      let hint: string | null = null;
+      if (res.seg) {
+        const ab = res.seg.b.clone().sub(res.seg.a);
+        const l2 = ab.lengthSq();
+        if (l2 > 1e-12) {
+          const t = pending.clone().sub(res.seg.a).dot(ab) / l2;
+          if (t > 0.001 && t < 0.999) {
+            cand = res.seg.a.clone().addScaledVector(ab, t);
+            hint = 'perp';
+          }
+        }
+      } else if (res.normal) {
+        const n = res.normal;
+        const d = pending.clone().sub(res.point).dot(n);
+        cand = pending.clone().addScaledVector(n, -d);
+        hint = pendingNormal && Math.abs(pendingNormal.dot(n)) > 0.995 ? 'shortest' : 'perp';
+      }
+      if (cand && hint) {
+        const pc = toPx(cand);
+        if (pc.ok && Math.hypot(pc.x - clientX, pc.y - clientY) < 14 && cand.distanceTo(pending) > 1e-4) {
+          return { ...res, point: cand, snapped: true, hint };
+        }
+      }
+      return { ...res, hint: null };
     };
 
     const onPointerDown = (e: PointerEvent) => {
@@ -1627,7 +1735,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         if (now - lastHoverTime < 45) return;
         lastHoverTime = now;
 
-        const res = raycastWithSnap(e.clientX, e.clientY, true);
+        const res = measureSnap(e.clientX, e.clientY);
         if (res) {
           ref.hoverPoint = res.point;
           ref.snapMarker.position.copy(res.point);
@@ -1640,6 +1748,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const sc = (22 / hPx) * 2 * Math.tan(THREE.MathUtils.degToRad(ref.camera.fov) / 2);
           ref.snapMarker.scale.set(sc, sc, 1);
           setSnapKind(res.snapped ? 'vertex' : 'surface');
+          setSnapHint(res.hint);
 
           if (ref.pendingPoint) {
             const arr = ref.previewLine.geometry.getAttribute(
@@ -1656,6 +1765,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           ref.snapMarker.visible = false;
           ref.previewLine.visible = false;
           setSnapKind('none');
+          setSnapHint(null);
         }
         requestRender();
         updateProjectedLabels();
@@ -1755,11 +1865,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
 
       if (s.activeTool === 'measure') {
-        const res = raycastWithSnap(e.clientX, e.clientY, true);
+        const res = measureSnap(e.clientX, e.clientY);
         if (!res) return;
 
         if (!ref.pendingPoint) {
           ref.pendingPoint = res.point.clone();
+          pendingNormal = res.normal ? res.normal.clone() : null;
           ref.pendingMarker.position.copy(res.point);
           ref.pendingMarker.visible = true;
           requestRender();
@@ -2555,11 +2666,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         {projectedLabels.map((lbl) => (
           <div
             key={lbl.id + (flashMeasureId?.id === lbl.id ? `:${flashMeasureId.n}` : '')}
-            style={{
-              transform: `translate3d(${Math.round(lbl.x)}px, ${Math.round(lbl.y)}px, 0) translate(-50%, -120%)`,
-              fontSize: `${measureLabelSize}px`,
+            ref={(node) => {
+              if (node) labelEls.current.set(lbl.id, node);
+              else labelEls.current.delete(lbl.id);
             }}
-            className={`absolute top-0 left-0 px-2.5 py-1 rounded-md border font-mono tabular-nums whitespace-nowrap shadow-md ${
+            onClick={lbl.isPreview ? undefined : () => onPickMeasurement?.(lbl.id)}
+            style={{
+              transform: `translate3d(${lbl.x.toFixed(2)}px, ${lbl.y.toFixed(2)}px, 0) translate(-50%, -120%)`,
+              fontSize: `${measureLabelSize}px`,
+              willChange: 'transform',
+            }}
+            className={`${lbl.isPreview ? '' : 'pointer-events-auto cursor-pointer'} absolute top-0 left-0 px-2.5 py-1 rounded-md border font-mono tabular-nums whitespace-nowrap shadow-md ${
               flashMeasureId?.id === lbl.id ? 'kubiro-flash ring-2 ring-sky-300' : ''
             } ${
               lbl.isPreview
@@ -2644,7 +2761,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             }`}
           />
           <span>
-            {snapKind === 'vertex'
+            {snapHint === 'perp'
+              ? t.viewportSnap.perp
+              : snapHint === 'shortest'
+                ? t.viewportSnap.shortest
+                : snapKind === 'vertex'
               ? t.viewportSnap.vertex
               : snapKind === 'surface'
                 ? t.viewportSnap.surface

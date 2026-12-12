@@ -8,6 +8,7 @@ export const en = {
     measure: 'Measurements',
     help: 'Controls',
     openIfc: 'Open Model',
+    switchUnits: 'Switch between metric and imperial units',
     switchHu: 'Switch to Hungarian',
     switchEn: 'Switch to English',
   },
@@ -58,6 +59,8 @@ export const en = {
     vertex: 'Corner snapped — Click to lock point',
     surface: 'Surface selected — Click two points to measure (Esc: cancel)',
     none: 'Move mouse onto the model surface to measure',
+    perp: '⊥ Perpendicular (90°) — Click to lock point',
+    shortest: '⊥ Shortest distance between parallel faces — Click to lock point',
   },
   viewportWebglLost: {
     title: '3D graphics context lost',

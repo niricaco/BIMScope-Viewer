@@ -8,6 +8,7 @@ export const hu = {
     measure: 'Mérések',
     help: 'Irányítás',
     openIfc: 'Modell megnyitása',
+    switchUnits: 'Váltás metrikus és angolszász mértékegységek között',
     switchHu: 'Váltás magyar nyelvre',
     switchEn: 'Switch to English',
   },
@@ -58,6 +59,8 @@ export const hu = {
     vertex: 'Sarokpont illesztve — Kattints a pont rögzítéséhez',
     surface: 'Felület kijelölve — Kattints két pontot a méréshez (Esc: mégse)',
     none: 'Vidd az egeret a modell felületére a méréshez',
+    perp: '⊥ Merőleges (90°) — Kattintás a pont rögzítéséhez',
+    shortest: '⊥ Legrövidebb távolság párhuzamos lapok között — Kattintás a pont rögzítéséhez',
   },
   viewportWebglLost: {
     title: '3D grafikus környezet megszakadt',

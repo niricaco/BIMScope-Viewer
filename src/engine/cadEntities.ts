@@ -103,9 +103,9 @@ export function createCadEntityPicker(input: CadEntityPickerInput): (ent: number
 
     const m = (v: number) => `${fmt(v * unit)} m`;
     const props: IfcPropertyItem[] = [
-      { name: L.file, value: fileName },
+      { name: L.file, value: fileName, link: 'model' },
       { name: L.type, value: info.t },
-      { name: L.layer, value: info.l },
+      { name: L.layer, value: info.l, link: 'type' },
     ];
     if (info.h) props.push({ name: L.handle, value: info.h });
     if (info.c) props.push({ name: L.color, value: info.c });

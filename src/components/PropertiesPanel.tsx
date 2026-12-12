@@ -10,10 +10,20 @@ interface PropertiesPanelProps {
   unitSystem: UnitSystem;
   onFocus: () => void;
   onClose: () => void;
+  modelName?: string;
+  /** Open and flash the matching entry of the left sidebar. key: `type:<ifcType>`, `model:<id>`, `storey:<name>`. */
+  onNavigate?: (key: string, tab: 'models' | 'layers') => void;
 }
 
 /** Floating, collapsible properties panel for the selected element (docked on the right of the viewport). */
-export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitSystem, onFocus, onClose }) => {
+export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitSystem, onFocus, onClose, modelName, onNavigate }) => {
+  const go = (kind: 'type' | 'model' | 'storey') => {
+    if (!onNavigate) return;
+    if (kind === 'model') onNavigate(`model:${element.modelId}`, 'models');
+    else if (kind === 'storey') onNavigate(`storey:${element.storeyName}`, 'layers');
+    else onNavigate(`type:${element.ifcType}`, 'layers');
+  };
+  const linkCls = 'text-sky-400 hover:text-sky-300 hover:underline cursor-pointer text-right';
   const { lang, t } = useTranslation();
   const [collapsed, setCollapsed] = useState(false);
 
@@ -31,7 +41,9 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
       <div className="flex items-start gap-2 px-3 py-2.5 border-b border-white/[0.08]">
         <div className="min-w-0 flex-1">
           <div className="text-sm font-semibold text-white break-words">{element.name}</div>
-          <div className="text-xs text-sky-400 mt-0.5">{getIfcCategoryLabel(element.ifcType, lang)}</div>
+          <button type="button" onClick={() => go('type')} className="text-xs text-sky-400 hover:text-sky-300 hover:underline mt-0.5 text-left" data-testid="link-type">
+            {getIfcCategoryLabel(element.ifcType, lang)}
+          </button>
         </div>
         <button
           onClick={onFocus}
@@ -59,8 +71,14 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
           <div className="space-y-2 text-xs">
             <div className="flex justify-between gap-2">
               <span className="text-slate-400">{t.inspector.storey}</span>
-              <span className="text-slate-200 text-right">{element.storeyName}</span>
+              <button type="button" onClick={() => go('storey')} className={linkCls}>{element.storeyName}</button>
             </div>
+            {modelName && (
+              <div className="flex justify-between gap-2">
+                <span className="text-slate-400">{lang === 'hu' ? 'Modell' : 'Model'}</span>
+                <button type="button" onClick={() => go('model')} className={`${linkCls} truncate max-w-[190px]`} data-testid="link-model">{modelName}</button>
+              </div>
+            )}
             <div className="flex justify-between gap-2">
               <span className="text-slate-400">ExpressID</span>
               <span className="font-mono tabular-nums text-slate-200">#{element.expressID}</span>
@@ -91,7 +109,11 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
                 {pset.properties.map((p, j) => (
                   <div key={j} className="flex justify-between gap-2 text-xs">
                     <span className="text-slate-400 truncate">{p.name}</span>
-                    <span className="text-slate-200 font-mono tabular-nums text-right break-all">{p.value}</span>
+                    {p.link && onNavigate ? (
+                      <button type="button" onClick={() => go(p.link!)} className={`${linkCls} font-mono tabular-nums break-all`}>{p.value}</button>
+                    ) : (
+                      <span className="text-slate-200 font-mono tabular-nums text-right break-all">{p.value}</span>
+                    )}
                   </div>
                 ))}
               </div>
