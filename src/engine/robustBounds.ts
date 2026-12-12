@@ -195,7 +195,7 @@ export interface BodyAnalysis {
  * about one body size of it are merged in (a plan made of several buildings stays whole); everything else
  * is reported as a stray group. Works also when stray objects are many (a percentile cut would fail).
  */
-export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis | null {
+function analyseOnce(inputs: BoundsInput[], maxStrays: number, reachFactor: number): (BodyAnalysis & { main: StrayCluster }) | null {
   const gmin = [Infinity, Infinity, Infinity];
   const gmax = [-Infinity, -Infinity, -Infinity];
   let total = 0;
@@ -296,7 +296,7 @@ export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis
   let pending = rest;
   while (changed) {
     changed = false;
-    const reach = Math.max(diag(main), cell * 4);
+    const reach = Math.max(diag(main) * reachFactor, cell * 4);
     const next: Group[] = [];
     for (const g of pending) {
       if (gap(main, g) <= reach) {
@@ -336,5 +336,56 @@ export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis
     },
     strays: strays.slice(0, maxStrays),
     groups: groups.length,
+    main,
+  };
+}
+
+/** Points of `inputs` inside the box (padded), as new inputs. */
+function pointsInside(inputs: BoundsInput[], min: number[], max: number[]): BoundsInput[] {
+  const pad = 1e-6 * Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2], 1);
+  const ok = (x: number, y: number, z: number) =>
+    x >= min[0] - pad && x <= max[0] + pad && y >= min[1] - pad && y <= max[1] + pad && z >= min[2] - pad && z <= max[2] + pad;
+  return inputs.map((inp) => {
+    const out: number[] = [];
+    const p = inp.positions;
+    for (let i = 0; i + 2 < p.length; i += 3) if (ok(p[i], p[i + 1], p[i + 2])) out.push(p[i], p[i + 1], p[i + 2]);
+    const ex: number[] = [];
+    const e = inp.extra ?? [];
+    for (let i = 0; i + 2 < e.length; i += 3) if (ok(e[i], e[i + 1], e[i + 2])) ex.push(e[i], e[i + 1], e[i + 2]);
+    return { positions: Float32Array.from(out), extra: ex };
+  });
+}
+
+/**
+ * Main body of a drawing: far-away groups are found on the whole extent, then the densest group is refined
+ * on its own (finer grid, tighter merge distance) so the framing hugs the drawing and not the empty space
+ * between its neighbours.
+ */
+export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis | null {
+  const first = analyseOnce(inputs, maxStrays, 1);
+  if (!first) return null;
+  let core = first.main;
+  for (let i = 0; i < 3; i++) {
+    const sub = analyseOnce(pointsInside(inputs, core.min, core.max), 1, 0.5);
+    if (!sub || sub.groups <= 1) break;
+    const shrink = Math.max(
+      ...[0, 1, 2].map((k) => (core.max[k] - core.min[k] > 0 ? 1 - (sub.main.max[k] - sub.main.min[k]) / (core.max[k] - core.min[k]) : 0))
+    );
+    if (shrink < 0.05) break;
+    // only refine when the finer main group still holds nearly all of the points (never drop real content)
+    if (sub.main.count < core.count * 0.9) break;
+    core = sub.main;
+  }
+  const diag = Math.hypot(core.max[0] - core.min[0], core.max[1] - core.min[1], core.max[2] - core.min[2]);
+  const pad = 0.001 * Math.max(diag, 1e-9);
+  return {
+    limits: {
+      min: [core.min[0] - pad, core.min[1] - pad, core.min[2] - pad],
+      max: [core.max[0] + pad, core.max[1] + pad, core.max[2] + pad],
+      total: first.limits.total,
+      outliers: first.limits.outliers,
+    },
+    strays: first.strays,
+    groups: first.groups,
   };
 }

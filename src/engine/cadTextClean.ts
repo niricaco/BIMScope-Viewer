@@ -5,14 +5,22 @@ export function cleanCadText(raw: string, mtext = true): string[] {
   let s = raw ?? '';
   if (mtext) {
     s = s
+      // some writers double every backslash: fold doubled code introducers back to single ones
+      .replace(/\\\\(?=[fFhHcCqQwWtTaApPlLoOkKsS~])/g, '\\')
       .replace(/\\\\/g, '\u0001') // escaped backslash
       .replace(/\\([{}])/g, '$1')
-      .replace(/\\P/gi, '\n')
+      // lowercase \p...; is a paragraph FORMAT (indent, alignment such as \pxqc;), only capital \P breaks the line
+      .replace(/\\p[^;\\]*;/g, '')
+      .replace(/\\P/g, '\n')
       .replace(/\\~/g, ' ')
-      .replace(/\\[fFHCcQWATpPaA][^;\\]*;/g, '') // font, height, colour, oblique, width, tracking, align, paragraph
+      // codes that carry a value up to ';': font, height, colour, oblique, width, tracking, alignment
+      .replace(/\\[fFhHcCqQwWtTaA][^;\\]*;/g, '')
       .replace(/\\S([^;^/#]*)[/^#]([^;]*);/g, '$1/$2') // stacked fractions
       .replace(/\\[LlOoKk]/g, '')
       .replace(/[{}]/g, '')
+      // codes whose backslash was lost by the writer, e.g. "qc;", "xqc;", "t0;"
+      .replace(/(^|\s)[xX]?[qQ][cClLrRjJ];/g, '$1')
+      .replace(/(^|\s)[tT]\d+;/g, '$1')
       .replace(/\u0001/g, '\\');
   }
   s = s

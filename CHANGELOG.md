@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.11.0] - 2026-12-12
+
+### Added
+- Measuring and clicking now work on 2D drawing lines (DWG/DXF): the pointer snaps to line endpoints, midpoints, or the line itself, so distances can be measured directly on a drawing without any 3D geometry.
+
+### Changed
+- Initial framing of drawings with several clusters is refined on the densest part only, so the main drawing fills the view instead of appearing small.
+- The "Top" view keeps the current target and distance instead of jumping to the scene centre.
+- Minimum orbit zoom distance is capped (0.3 units), so you can always zoom in close, also on very large drawings.
+- MTEXT cleaning removes more formatting codes (alignment, paragraph, colour, height) including ones whose backslash was lost ("qc;", "xqc;", "t0;", "\A1;").
+
 ## [1.10.1] - 2026-12-12
 
 ### Fixed

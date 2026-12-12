@@ -659,7 +659,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         camera.far = nextFar;
         camera.updateProjectionMatrix();
       }
-      controls.minDistance = Math.max(0.08, extent * 0.0005);
+      controls.minDistance = Math.min(0.3, Math.max(0.08, extent * 0.0005));
       controls.maxDistance = Math.max(1500, extent * 10);
 
       const horiz = Math.max(size.x, size.z, 30);
@@ -1129,9 +1129,19 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         transition.targetLook.copy(center);
         transition.keepOrientation = false;
         switch (cmd.type) {
-          case 'top':
-            transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
+          case 'top': {
+            // Look straight down at the current target at the current distance, so pressing
+            // "Top" never throws the view somewhere else (use zoom-extents to refit).
+            const cur = camera.position.distanceTo(controls.target);
+            const keep = Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            if (keep) {
+              transition.targetLook.copy(controls.target);
+              transition.targetPos.set(controls.target.x, controls.target.y + cur, controls.target.z + 0.05);
+            } else {
+              transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
+            }
             break;
+          }
           case 'front':
             transition.targetPos.set(center.x, center.y + size.y * 0.12, center.z + dist * 1.02);
             break;
@@ -1255,16 +1265,87 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       suppressTouchSelect = false;
     };
 
-    const raycastWithSnap = (
-      clientX: number,
-      clientY: number,
-      enableVertexSnap: boolean
-    ): {
+    type SnapResult = {
       hit: THREE.Intersection;
       element: IfcElementRecord | null;
       point: THREE.Vector3;
       snapped: boolean;
-    } | null => {
+    };
+
+    // Picks the nearest visible 2D drawing line (DWG/DXF) under the pointer; snaps to
+    // endpoints and midpoints within a few screen pixels, otherwise to the line itself.
+    const pickCadLine = (clientX: number, clientY: number, enableSnap: boolean): SnapResult | null => {
+      const lines: THREE.LineSegments[] = [];
+      for (const m of stateRef.current.models) {
+        if (!m.visible) continue;
+        for (const child of m.group.children) {
+          if (child.userData.cadLayer === undefined || !child.visible) continue;
+          if (!(child as THREE.LineSegments).isLineSegments) continue;
+          lines.push(child as THREE.LineSegments);
+        }
+      }
+      if (lines.length === 0) return null;
+      const rect = renderer.domElement.getBoundingClientRect();
+      const h = Math.max(1, rect.height);
+      pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointerNdc, camera);
+      const camDist = camera.position.distanceTo(controls.target);
+      const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camDist) / h;
+      const prevThr = raycaster.params.Line.threshold;
+      raycaster.params.Line.threshold = worldPerPx * 8;
+      const refClip = sceneRefs.current;
+      const planes = stateRef.current.sectionEnabled && refClip ? refClip.activeClipPlanes : [];
+      let best: THREE.Intersection | null = null;
+      for (const line of lines) {
+        const out: THREE.Intersection[] = [];
+        THREE.LineSegments.prototype.raycast.call(line, raycaster, out);
+        for (const o of out) {
+          if (planes.length && !planes.every((p) => p.distanceToPoint(o.point) >= -0.01)) continue;
+          if (!best || o.distanceToRay! < best.distanceToRay!) best = o;
+        }
+      }
+      raycaster.params.Line.threshold = prevThr;
+      if (!best) return null;
+      const pt = best.point.clone();
+      let snapped = false;
+      const line = best.object as THREE.LineSegments;
+      const posAttr = line.geometry.getAttribute('position');
+      if (enableSnap && posAttr && typeof best.index === 'number') {
+        const a = new THREE.Vector3().fromBufferAttribute(posAttr, best.index).applyMatrix4(line.matrixWorld);
+        const b = new THREE.Vector3().fromBufferAttribute(posAttr, best.index + 1).applyMatrix4(line.matrixWorld);
+        const mid = a.clone().add(b).multiplyScalar(0.5);
+        const snapR = worldPerPx * 14;
+        let bd = snapR;
+        for (const c of [a, b, mid]) {
+          const d = c.distanceTo(pt);
+          if (d < bd) {
+            bd = d;
+            pt.copy(c);
+            snapped = true;
+          }
+        }
+      }
+      return { hit: best, element: null, point: pt, snapped };
+    };
+
+    const raycastWithSnap = (
+      clientX: number,
+      clientY: number,
+      enableVertexSnap: boolean
+    ): SnapResult | null => {
+      const meshRes = raycastMeshWithSnap(clientX, clientY, enableVertexSnap);
+      const cadRes = pickCadLine(clientX, clientY, enableVertexSnap);
+      if (!cadRes) return meshRes;
+      if (!meshRes) return cadRes;
+      return cadRes.hit.distance < meshRes.hit.distance - 0.001 ? cadRes : meshRes;
+    };
+
+    const raycastMeshWithSnap = (
+      clientX: number,
+      clientY: number,
+      enableVertexSnap: boolean
+    ): SnapResult | null => {
       const rect = renderer.domElement.getBoundingClientRect();
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;

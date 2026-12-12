@@ -12,4 +12,13 @@ describe('cleanCadText', () => {
     expect(cleanCadText('a\\\\b', true)).toEqual(['a\\b']);
     expect(cleanCadText('', true)).toEqual([]);
   });
+  it('strips alignment, height, colour and paragraph codes without leaking', () => {
+    expect(cleanCadText('\\A1;Sprinkler \\H2.5x;tank', true)).toEqual(['Sprinkler tank']);
+    expect(cleanCadText('\\pxqc;{\\C1;Red\\P}text', true)).toEqual(['Red', 'text']);
+    expect(cleanCadText('\\\\pxqc;DN100', true)).toEqual(['DN100']);
+  });
+  it('drops leaked codes whose backslash is missing', () => {
+    expect(cleanCadText('xqc;sprinkler tartály', true)).toEqual(['sprinkler tartály']);
+    expect(cleanCadText('qc;DN50 t0;x', true)).toEqual(['DN50 x']);
+  });
 });
