@@ -247,6 +247,14 @@ export const en = {
     names: 'include layer names',
     hint: 'Copies counts, extents and cluster sizes of this drawing (no text content) for a bug report',
   },
+  pdfScale: {
+    title: 'Drawing scale (PDF)',
+    ratio: 'Scale denominator',
+    apply: 'Set',
+    hint: 'The scale is assumed to be 1:50 until you set it. Type the printed scale (e.g. 100 for 1:100), or measure a known distance and calibrate below.',
+    actual: 'Actual length',
+    calibrate: 'Calibrate from last measurement',
+  },
   stray: {
     label: 'Distant objects',
     jump: 'Jump to these objects',

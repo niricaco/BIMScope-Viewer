@@ -19,6 +19,7 @@ import {
 import { defaultCategoryHex } from '../utils/categoryColors';
 import { StoragePanel } from './StoragePanel';
 import { DiagnosticsButton } from './DiagnosticsButton';
+import { ScaleControl } from './ScaleControl';
 import { ClashGroupsEditor } from './ClashGroupsEditor';
 import type { ClashGroupConfig } from '../utils/clashGroups';
 import {
@@ -116,6 +117,7 @@ interface InspectorPanelProps {
   measurements: MeasurementRecord[];
   /** Item to reveal and flash (from a link in the properties card). */
   flashNav?: { key: string; n: number } | null;
+  onRescaleModel?: (modelId: string, ratio: number) => void;
   showMeasureLabels: boolean;
   measureLabelSize: number;
   onChangeMeasureLabelSize: (px: number) => void;
@@ -266,6 +268,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     showMeasureLabels,
     onToggleMeasureLabels,
     flashNav,
+    onRescaleModel,
     measureLabelSize,
     onChangeMeasureLabelSize,
     flashMeasureId,
@@ -562,6 +565,14 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                       </div>
                     </div>
                     {m.diagnostics && <DiagnosticsButton model={m} />}
+                    {m.drawingScale && onRescaleModel && (
+                      <ScaleControl
+                        ratio={m.drawingScale.ratio}
+                        lastMeasured={measurements.length > 0 ? measurements[measurements.length - 1].distance : null}
+                        imperial={isImperial(unitSystem)}
+                        onApply={(r) => onRescaleModel(m.id, r)}
+                      />
+                    )}
                     {m.strayGroups && m.strayGroups.length > 0 && (
                         <div className="mt-2 rounded-md border border-red-500/40 bg-red-500/[0.06] px-2.5 py-2 space-y-1.5" data-testid="stray-groups">
                           <div className="text-[11px] font-semibold text-red-300">

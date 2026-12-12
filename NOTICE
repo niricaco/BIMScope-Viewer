@@ -36,6 +36,10 @@ SketchUp (.skp) import uses OpenSKP (https://github.com/iamahsanmehmood/openskp)
 MIT License, Copyright (C) its contributors. OpenSKP is an independent
 reverse-engineered parser and is not affiliated with Trimble Inc.
 
+PDF import uses PDF.js (https://github.com/mozilla/pdf.js, npm package pdfjs-dist), Copyright
+Mozilla and contributors, licensed under the Apache License, Version 2.0. It runs locally in the
+browser (a main-thread module and a separate worker file); nothing is uploaded.
+
 STEP / IGES / BREP import uses Open CASCADE Technology through occt-import-js
 (https://github.com/kovacsv/occt-import-js), both licensed under the GNU Lesser
 General Public License version 2.1 (Open CASCADE with its exception). They are

@@ -364,6 +364,22 @@ function pointsInside(inputs: BoundsInput[], min: number[], max: number[]): Boun
 export function analyseBody(inputs: BoundsInput[], maxStrays = 12): BodyAnalysis | null {
   const first = analyseOnce(inputs, maxStrays, 1);
   if (!first) return null;
+  if (first.limits.total < 500 && first.strays.length > 0) {
+    // too few points for a meaningful density analysis (tiny drawing): one body, no distant groups
+    const min = [...first.main.min];
+    const max = [...first.main.max];
+    for (const st of first.strays) for (let k = 0; k < 3; k++) {
+      min[k] = Math.min(min[k], st.min[k]);
+      max[k] = Math.max(max[k], st.max[k]);
+    }
+    const d = Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
+    const pad = 0.001 * Math.max(d, 1e-9);
+    return {
+      limits: { min: [min[0] - pad, min[1] - pad, min[2] - pad], max: [max[0] + pad, max[1] + pad, max[2] + pad], total: first.limits.total, outliers: 0 },
+      strays: [],
+      groups: 1,
+    };
+  }
   let core = first.main;
   for (let i = 0; i < 3; i++) {
     const sub = analyseOnce(pointsInside(inputs, core.min, core.max), 1, 0.5);

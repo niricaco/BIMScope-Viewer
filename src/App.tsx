@@ -23,6 +23,7 @@ import { parseIfcFile, ParseProgressInfo } from './engine/ifcParser';
 import { parseMeshFile } from './engine/meshParser';
 import { parseCadFile } from './engine/cadParser';
 import { isImperial, readUnitSystem, writeUnitSystem } from './utils/units';
+import { parsePdfFile } from './engine/pdfParser';
 import { cadSolidsToObject } from './engine/occtConverter';
 import { skpToGlb } from './engine/skpConverter';
 import { buildSampleIfcModels } from './engine/sampleIfcModels';
@@ -367,6 +368,24 @@ export default function App() {
             model = res.model;
             model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
             modelOffset = res.modelOffset;
+          } else if (lowerName.endsWith('.pdf')) {
+            setLoadingState({ title, stage: t.loading.extractGeom, percent: 15 });
+            await waitForPaint();
+            const pages = await parsePdfFile(
+              buf,
+              entry.fileName,
+              baseIndex + i,
+              sharedOffsetRef.current,
+              alignToSharedOrigin,
+              lang,
+              (percent) => setLoadingState({ title, stage: t.loading.extractGeom, percent })
+            );
+            model = pages[0].model;
+            modelOffset = pages[0].modelOffset;
+            model.rawBuffer = buf.byteLength <= 64 * 1024 * 1024 ? buf : undefined;
+            // further pages are separate models, hidden until switched on in the Files tab
+            if (!sharedOffsetRef.current) sharedOffsetRef.current = modelOffset.clone();
+            for (const extra of pages.slice(1)) newlyLoaded.push(extra.model);
           } else if (lowerName.endsWith('.skp')) {
             setLoadingState({
               title,
@@ -730,6 +749,7 @@ export default function App() {
           lower.endsWith('.3mf') ||
           lower.endsWith('.dae') ||
           lower.endsWith('.skp') ||
+          lower.endsWith('.pdf') ||
           /\.(stp|step|igs|iges|brep|brp)$/.test(lower) ||
           lower.endsWith('.dwg') ||
           lower.endsWith('.dxf')
@@ -1165,6 +1185,27 @@ export default function App() {
     setSelectedElement(elem);
   }, []);
 
+  /** Rebuilds a PDF page at another real-world scale (1:N); measurements and selection are cleared. */
+  const rescaleModel = async (modelId: string, ratio: number) => {
+    const m = models.find((x) => x.id === modelId);
+    if (!m?.drawingScale || !(ratio > 0)) return;
+    try {
+      const r = await m.drawingScale.rescale(ratio);
+      const next = r.model;
+      next.visible = m.visible;
+      next.opacity = m.opacity;
+      next.tintColor = m.tintColor;
+      next.storageId = m.storageId;
+      next.rawBuffer = m.rawBuffer;
+      setModels((prev) => prev.map((x) => (x.id === modelId ? next : x)));
+      setMeasurements([]);
+      setSelectedElement(null);
+      window.setTimeout(() => issueCameraCommand({ type: 'fit' }), 50);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : String(err));
+    }
+  };
+
   const selectSheet = (modelId: string, sheetId: string | null) => {
     setActiveSheets((prev) => ({ ...prev, [modelId]: sheetId }));
     const m = models.find((x) => x.id === modelId);
@@ -1212,7 +1253,7 @@ export default function App() {
       <input
         ref={fileInputRef}
         type="file"
-        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
+        accept=".ifc,.gltf,.glb,.obj,.stl,.fbx,.3mf,.dae,.skp,.pdf,.stp,.step,.igs,.iges,.brep,.dwg,.dxf,.nwd,.nwc,.rvt"
         multiple
         className="hidden"
         onChange={(e) => {
@@ -1397,6 +1438,7 @@ export default function App() {
           onChangeMeasureLabelSize={changeMeasureLabelSize}
           flashMeasureId={flashMeasure}
           flashNav={flashNav}
+          onRescaleModel={rescaleModel}
           activeSheets={activeSheets}
           onSelectSheet={selectSheet}
           showMeasureLabels={showMeasureLabels}
@@ -1816,6 +1858,17 @@ export default function App() {
                   className="text-sky-400 hover:underline"
                 >
                   GPL-3.0 ↗
+                </a>
+              </p>
+              <p>
+                PDF.js (Apache-2.0) — .pdf import ·{' '}
+                <a
+                  href="https://github.com/mozilla/pdf.js"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-sky-400 hover:underline"
+                >
+                  {t.help.sourceCode} ↗
                 </a>
               </p>
               <p>

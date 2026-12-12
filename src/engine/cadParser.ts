@@ -26,7 +26,22 @@ const UNIT_TO_METRES: Record<number, number> = {
   14: 0.1,
   15: 10,
   16: 100,
+  99: 0.0254 / 72, // PDF point (paper size)
 };
+
+/** Extra input for drawings that do not come from the DWG worker (PDF pages). */
+export interface CadBuildOptions {
+  /** Geometry already extracted (skips the DWG worker). */
+  prebuilt?: Extract<CadWorkerResponse, { type: 'done' }>;
+  /** Real-world scale denominator (1:N) multiplied onto the drawing unit, e.g. 50 for 1:50. */
+  scaleRatio?: number;
+  /** Keep this model id (re-scaling a model replaces it in place). */
+  modelId?: string;
+  /** Raster page (scanned PDF) drawn under the lines of the named layer; size in drawing units. */
+  image?: { canvas: HTMLCanvasElement; layer: string; width: number; height: number };
+  /** Called on the finished model so the caller can offer re-scaling. */
+  rescale?: (ratio: number) => Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }>;
+}
 
 export interface CadProgress {
   percent: number;
@@ -44,13 +59,14 @@ export async function parseCadFile(
   sharedOffset: THREE.Vector3 | null,
   alignToSharedOrigin: boolean,
   lang: Language = 'en',
-  onProgress?: (p: CadProgress) => void
+  onProgress?: (p: CadProgress) => void,
+  options?: CadBuildOptions
 ): Promise<{ model: LoadedIfcModel; modelOffset: THREE.Vector3; notice?: string }> {
   const t = lang === 'hu' ? hu : en;
   const ext = fileName.split('.').pop()?.toLowerCase() || '';
   const copy = buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength) as ArrayBuffer;
 
-  const result = await new Promise<Extract<CadWorkerResponse, { type: 'done' }>>((resolve, reject) => {
+  const result = options?.prebuilt ?? await new Promise<Extract<CadWorkerResponse, { type: 'done' }>>((resolve, reject) => {
     const worker = new Worker(new URL('./cadWorker.ts', import.meta.url), { type: 'module' });
     // A malformed drawing must never keep the loading screen up forever.
     const timer = setTimeout(() => {
@@ -108,6 +124,8 @@ export async function parseCadFile(
   let unit = UNIT_TO_METRES[result.insUnits];
   if (!unit) unit = Math.max(rawSize.x, rawSize.y, rawSize.z) > 2000 ? 0.001 : 1;
 
+  if (options?.scaleRatio && options.scaleRatio > 0) unit *= options.scaleRatio;
+
   const scaledMin = raw.min.clone().multiplyScalar(unit);
   const scaledMax = raw.max.clone().multiplyScalar(unit);
   const center = scaledMin.clone().add(scaledMax).multiplyScalar(0.5);
@@ -118,7 +136,7 @@ export async function parseCadFile(
     if (anchorAfterShared.length() <= 2500) appliedOffset = sharedOffset.clone();
   }
 
-  const modelId = `cad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const modelId = options?.modelId ?? `cad_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const group = new THREE.Group();
   group.name = fileName;
   group.userData = { modelId, fileName };
@@ -148,6 +166,21 @@ export async function parseCadFile(
       lines.raycast = () => {};
       group.add(lines);
       box.copy(geom.boundingBox!);
+      if (options?.image && options.image.layer === l.name) {
+        // scanned page: the raster sits under the lines (drawing units, XZ plane like the rest of the drawing)
+        const tex = new THREE.CanvasTexture(options.image.canvas);
+        tex.colorSpace = THREE.SRGBColorSpace;
+        const pg = new THREE.PlaneGeometry(options.image.width, options.image.height);
+        pg.rotateX(-Math.PI / 2);
+        pg.translate(options.image.width / 2, -0.0005 * options.image.width, -options.image.height / 2);
+        const plane = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide, depthWrite: false }));
+        plane.scale.setScalar(unit);
+        plane.position.copy(appliedOffset);
+        plane.userData = { cadLayer: layerKey };
+        plane.raycast = () => {};
+        plane.renderOrder = -1;
+        group.add(plane);
+      }
     }
     // Per-layer framing ignores stray vertices too (the geometry itself is still drawn)
     const layerCore = limits ? inlierBox(l.positions, textPoints(l), limits) : null;
@@ -220,6 +253,7 @@ export async function parseCadFile(
     elements,
     types,
     strayGroups,
+    drawingScale: options?.rescale ? { ratio: options.scaleRatio ?? 1, rescale: options.rescale } : undefined,
     pickEntity: createCadEntityPicker({
       layers: result.layers,
       entities: result.entities,

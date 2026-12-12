@@ -1,0 +1,104 @@
+import * as THREE from 'three';
+import type { LoadedIfcModel } from '../types/bim';
+import type { Language } from '../i18n/LanguageContext';
+import { parseCadFile } from './cadParser';
+import { extractPdfPage } from './pdfExtract';
+import type { CadLayerResult } from './cadWorker';
+// pdf.js (Apache-2.0) is loaded on first use; its worker is a separate hashed file.
+import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+
+export const MAX_PDF_PAGES = 20;
+/** Assumed printed scale 1:N until the user sets or calibrates it (a typical building plan). */
+const DEFAULT_SCALE = 50;
+
+export interface PdfModelResult {
+  model: LoadedIfcModel;
+  modelOffset: THREE.Vector3;
+  notice?: string;
+}
+
+/**
+ * Opens a PDF as drawings: one model per page (the first visible). Vector paths become snappable, measurable lines,
+ * optional-content layers become layers, text stays text. A scanned page (an image and almost no vectors) is shown as
+ * the picture. Paper size is the default scale (1:1); the scale can be changed per page afterwards.
+ */
+export async function parsePdfFile(
+  buffer: Uint8Array,
+  fileName: string,
+  modelIndex: number,
+  sharedOffset: THREE.Vector3 | null,
+  alignToSharedOrigin: boolean,
+  lang: Language = 'en',
+  onProgress?: (percent: number) => void
+): Promise<PdfModelResult[]> {
+  const pdfjs = await import('pdfjs-dist');
+  pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+  const data = buffer.slice();
+  const doc = await pdfjs.getDocument({ data, verbosity: 0 }).promise;
+  const ocg = await doc.getOptionalContentConfig();
+  const pages = Math.min(doc.numPages, MAX_PDF_PAGES);
+  const results: PdfModelResult[] = [];
+
+  for (let p = 1; p <= pages; p++) {
+    onProgress?.(10 + Math.round((80 * (p - 1)) / pages));
+    const page = await doc.getPage(p);
+    const view = page.getViewport({ scale: 1 });
+    const { done, imageCount } = await extractPdfPage(
+      page as never,
+      pdfjs.OPS as never,
+      ocg as never,
+      (id) => ocg.isVisible({ type: 'OCG', id } as never)
+    );
+    const segs = done.layers.reduce((n, l) => n + l.positions.length / 6, 0);
+    let image: { canvas: HTMLCanvasElement; layer: string; width: number; height: number } | undefined;
+    if (segs < 30 && imageCount > 0) {
+      // scanned page: render it as a picture and frame it with a border line
+      const scale = Math.min(3, 2600 / Math.max(view.width, 1));
+      const vp = page.getViewport({ scale });
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(vp.width);
+      canvas.height = Math.ceil(vp.height);
+      await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vp } as never).promise;
+      const w = view.width;
+      const h = view.height;
+      const border: CadLayerResult = {
+        name: 'Scan',
+        positions: Float32Array.from([0, 0, 0, w, 0, 0, w, 0, 0, w, 0, -h, w, 0, -h, 0, 0, -h, 0, 0, -h, 0, 0, 0]),
+        colors: new Float32Array(24).fill(0.55),
+        texts: [],
+        ent: new Uint32Array(4).fill(done.entities.length),
+      };
+      done.layers.push(border);
+      done.entities.push({ t: 'IMAGE', l: 'Scan', n: 4 });
+      done.entityCount = done.entities.length;
+      image = { canvas, layer: 'Scan', width: w, height: h };
+    } else if (segs === 0 && done.diag.textItems === 0) {
+      continue; // empty page
+    }
+    const name = doc.numPages > 1 ? `${fileName} · p.${p}` : fileName;
+    const build = (ratio: number, modelId?: string) =>
+      parseCadFile(buffer, name, modelIndex, sharedOffset, alignToSharedOrigin, lang, undefined, {
+        prebuilt: done,
+        scaleRatio: ratio,
+        modelId,
+        image,
+        rescale: undefined,
+      });
+    const first = await parseCadFile(buffer, name, modelIndex, sharedOffset, alignToSharedOrigin, lang, undefined, {
+      prebuilt: done,
+      scaleRatio: DEFAULT_SCALE,
+      image,
+      rescale: async (ratio) => {
+        const id = (first as PdfModelResult).model.id;
+        const r = await build(ratio, id);
+        r.model.drawingScale = { ratio, rescale: first.model.drawingScale!.rescale };
+        return r;
+      },
+    });
+    if (p > 1) first.model.visible = false;
+    results.push(first);
+  }
+  onProgress?.(95);
+  if (results.length === 0) throw new Error(lang === 'hu' ? 'A PDF nem tartalmaz megjeleníthető tartalmat.' : 'The PDF has no displayable content.');
+  return results;
+}

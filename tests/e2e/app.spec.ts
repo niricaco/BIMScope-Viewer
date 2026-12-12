@@ -512,21 +512,34 @@ test('unit switch next to the language switch, remembered', async ({ page }) => 
 
 test('properties card links open the matching entry in the left sidebar', async ({ page }) => {
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
-  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await page.waitForTimeout(1500);
-  const box = await canvasBox(page);
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
+  await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await fitView(page);
   let selected = false;
-  for (let y = 0.15; y < 0.9 && !selected; y += 0.04) {
-    for (let x = 0.1; x < 0.9 && !selected; x += 0.04) {
-      await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
-      await page.waitForTimeout(80);
-      selected = (await page.getByTestId('properties-panel').count()) > 0;
-    }
+  for (const px of [378, 379, 380, 381, 382]) {
+    await page.mouse.click(px, 400);
+    await page.waitForTimeout(100);
+    selected = (await page.getByTestId('properties-panel').count()) > 0;
+    if (selected) break;
   }
   expect(selected).toBe(true);
   await page.getByTestId('link-type').click();
   await expect(page.locator('[data-nav^="type:"]').first()).toBeVisible();
   await page.getByTestId('link-model').click();
   await expect(page.locator('[data-nav^="model:"]').first()).toBeVisible();
+});
+
+test('PDF: vector page opens as a drawing with layers, selection and scale control', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/plan.pdf');
+  await expect(page.getByText('plan.pdf').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByTestId('scale-control')).toBeVisible();
+  // the optional-content layer is listed as a layer
+  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
+  await expect(page.getByText(/Walls/).first()).toBeVisible();
+  // a scale change rebuilds the page
+  await page.getByRole('complementary').getByRole('button', { name: /^Files/ }).click();
+  await page.getByLabel('Scale denominator').fill('100');
+  await page.getByRole('button', { name: 'Set', exact: true }).click();
+  await expect(page.getByLabel('Scale denominator')).toHaveValue('100');
 });

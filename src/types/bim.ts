@@ -106,6 +106,8 @@ export interface LoadedIfcModel {
   diagnostics?: (includeNames: boolean) => unknown;
   /** Drawings (DWG/DXF): builds the shared element record for one drawing entity (picking). */
   pickEntity?: (ent: number) => IfcElementRecord | null;
+  /** PDF pages: the real-world scale (1:N, paper = 1) and a way to rebuild the model at another scale. */
+  drawingScale?: { ratio: number; rescale: (ratio: number) => Promise<{ model: LoadedIfcModel }> };
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;

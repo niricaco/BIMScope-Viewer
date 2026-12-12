@@ -247,6 +247,14 @@ export const hu = {
     names: 'rétegnevekkel',
     hint: 'A rajz darabszámait, kiterjedését és csoportméreteit másolja (szöveges tartalom nélkül) hibajelentéshez',
   },
+  pdfScale: {
+    title: 'Rajz léptéke (PDF)',
+    ratio: 'Lépték nevezője',
+    apply: 'Beállít',
+    hint: 'A lépték alapból 1:50-nek van véve, amíg nem állítod be. Írd be a nyomtatott léptéket (pl. 100 az 1:100-hoz), vagy mérj le egy ismert távolságot és kalibrálj lent.',
+    actual: 'Valós hossz',
+    calibrate: 'Kalibrálás az utolsó mérésből',
+  },
   stray: {
     label: 'Távoli objektumok',
     jump: 'Ugrás ezekhez az objektumokhoz',

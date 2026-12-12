@@ -210,3 +210,22 @@ console.log('wrote mesh fixtures (obj, stl, dae, 3mf)');
   fs.writeFileSync('tests/fixtures/box.step', out);
   console.log('wrote tests/fixtures/box.step');
 }
+
+// ---- tests/fixtures/plan.pdf: tiny vector PDF with one optional-content layer ("Walls"), a line and text ----
+{
+  const objs = [];
+  const content = '/OC /L1 BDC\n1 0 0 RG 2 w\n50 50 m 250 50 l 250 150 l S\nEMC\n0 0 1 RG 1 w\n50 200 m 250 200 l S\nBT /F1 18 Tf 60 100 Td (ROOM 101) Tj ET\n';
+  objs.push('<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [6 0 R] /D << /Order [6 0 R] /ON [6 0 R] >> >> >>');
+  objs.push('<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+  objs.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 250] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> /Properties << /L1 6 0 R >> >> >>');
+  objs.push(`<< /Length ${content.length} >>\nstream\n${content}endstream`);
+  objs.push('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  objs.push('<< /Type /OCG /Name (Walls) >>');
+  let out = '%PDF-1.5\n';
+  const offs = [];
+  objs.forEach((o, i) => { offs.push(out.length); out += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  const x = out.length;
+  out += `xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${offs.map((o) => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root 1 0 R >>\nstartxref\n${x}\n%%EOF\n`;
+  fs.writeFileSync('tests/fixtures/plan.pdf', out, 'latin1');
+  console.log('wrote tests/fixtures/plan.pdf');
+}

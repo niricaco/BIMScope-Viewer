@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## [1.16.0] - 2026-12-12
+
+### Added
+- PDF import (PDF.js, Apache-2.0, runs locally, loaded on first use). Vector PDFs (e.g. exported from CAD) become drawings like DWG: lines are snappable and measurable, strokes are selectable with a properties card, text stays text, and PDF layers (optional content) appear in the Layers panel. Multi-page PDFs open one model per page (first page visible, up to 20 pages).
+- Scanned PDFs (a page that is an image with almost no vectors) are shown as the picture inside a border line.
+- Drawing scale for PDF pages (Files tab): the scale is assumed 1:50 until set; type the printed scale or calibrate from the latest measurement and a known real length. Changing the scale rebuilds the page and clears measurements.
+
+### Fixed
+- Very small drawings (under 500 points) are no longer split into "distant object" groups.
+
 ## [1.15.1] - 2026-12-12
 
 - **Properties card label translated.** The "Model" / "Modell" label on the element card now comes from the EN/HU dictionary.
