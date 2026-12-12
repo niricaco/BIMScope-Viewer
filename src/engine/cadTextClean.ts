@@ -16,6 +16,7 @@ export function cleanCadText(raw: string, mtext = true): string[] {
       // codes that carry a value up to ';': font, height, colour, oblique, width, tracking, alignment
       .replace(/\\[fFhHcCqQwWtTaA][^;\\]*;/g, '')
       .replace(/\\S([^;^/#]*)[/^#]([^;]*);/g, '$1/$2') // stacked fractions
+      .replace(/\\[aA]\d+[;/]?/g, '') // alignment code with a stray terminator, e.g. "\A1/"
       .replace(/\\[LlOoKk]/g, '')
       .replace(/[{}]/g, '')
       // codes whose backslash was lost by the writer, e.g. "qc;", "xqc;", "t0;"

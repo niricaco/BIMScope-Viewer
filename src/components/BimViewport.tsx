@@ -79,6 +79,7 @@ interface BimViewportProps {
   /** Click on a measurement line in the viewport (opens the Measure tab and flashes the entry). */
   onPickMeasurement?: (id: string) => void;
   measureLabelSize?: number;
+  flashMeasureId?: { id: string; n: number } | null;
 }
 
 interface StrayMark {
@@ -268,11 +269,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onSelectSheet,
   onPickMeasurement,
   measureLabelSize = 14,
+  flashMeasureId,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const flashRef = useRef(flashMeasureId);
+  flashRef.current = flashMeasureId;
   const [strayMarks, setStrayMarks] = useState<StrayMark[]>([]);
   // screen-space direction of the world axes (X, Y, Z in CAD/IFC convention) for the compass
   const [compass, setCompass] = useState<{ k: string; x: number; y: number; z: number }[]>([]);
@@ -766,6 +770,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
           const dLine = Math.hypot(ptr.x - (a.x + abx * tt), ptr.y - (a.y + aby * tt));
           hovered = dLine < 12 || Math.hypot(ptr.x - mx, ptr.y - my) < 40;
         }
+        if (flashRef.current?.id === m.id) hovered = true;
         if (!shouldShowLabel({ hovered, showLabels: s.showMeasureLabels, lineLengthPx: lenPx })) continue;
         const text = formatDistance(m.distance, s.unitSystem);
         const subtext = hovered
@@ -2473,12 +2478,14 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
         {projectedLabels.map((lbl) => (
           <div
-            key={lbl.id}
+            key={lbl.id + (flashMeasureId?.id === lbl.id ? `:${flashMeasureId.n}` : '')}
             style={{
               transform: `translate3d(${Math.round(lbl.x)}px, ${Math.round(lbl.y)}px, 0) translate(-50%, -120%)`,
               fontSize: `${measureLabelSize}px`,
             }}
             className={`absolute top-0 left-0 px-2.5 py-1 rounded-md border font-mono tabular-nums whitespace-nowrap shadow-md ${
+              flashMeasureId?.id === lbl.id ? 'kubiro-flash ring-2 ring-sky-300' : ''
+            } ${
               lbl.isPreview
                 ? 'bg-[#0B1320]/95 border-sky-400/60 text-sky-300'
                 : 'bg-[#121822]/95 border-sky-500/50 text-slate-100'

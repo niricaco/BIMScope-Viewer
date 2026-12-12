@@ -17,6 +17,11 @@ describe('cleanCadText', () => {
     expect(cleanCadText('\\pxqc;{\\C1;Red\\P}text', true)).toEqual(['Red', 'text']);
     expect(cleanCadText('\\\\pxqc;DN100', true)).toEqual(['DN100']);
   });
+  it('drops alignment codes terminated by a slash', () => {
+    expect(cleanCadText('SPRINKLER GÉPHÁZ\\A1/', true)).toEqual(['SPRINKLER GÉPHÁZ']);
+    expect(cleanCadText('31,20 m\\A12/', true)).toEqual(['31,20 m']);
+  });
+
   it('drops leaked codes whose backslash is missing', () => {
     expect(cleanCadText('xqc;sprinkler tartály', true)).toEqual(['sprinkler tartály']);
     expect(cleanCadText('qc;DN50 t0;x', true)).toEqual(['DN50 x']);

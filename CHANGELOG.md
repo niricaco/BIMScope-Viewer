@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [1.12.1] - 2026-12-12
+
+### Changed
+- Clicking a measurement in the Measure tab flies to it keeping the current view direction (a top view stays a top view) and flashes its label in the viewport.
+
+### Fixed
+- MTEXT alignment codes ending in a slash ("\A1/", "\A12/") no longer show up in drawing text.
+
 ## [1.12.0] - 2026-12-12
 
 ### Added

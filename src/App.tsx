@@ -1131,14 +1131,11 @@ export default function App() {
   );
 
   const handleFocusMeasurement = (m: MeasurementRecord) => {
-    issueCameraCommand({
-      type: 'focus-point',
-      point: [
-        (m.p1[0] + m.p2[0]) / 2,
-        (m.p1[1] + m.p2[1]) / 2,
-        (m.p1[2] + m.p2[2]) / 2,
-      ],
-    });
+    // fly to the measurement without turning the camera, and flash it in the viewport
+    const box = new THREE.Box3().setFromPoints([new THREE.Vector3(...m.p1), new THREE.Vector3(...m.p2)]);
+    issueCameraCommand({ type: 'focus-box', box, keepView: true });
+    setFlashMeasure({ id: m.id, n: Date.now() });
+    window.setTimeout(() => setFlashMeasure((f) => (f && f.id === m.id ? null : f)), 2200);
   };
 
   const handleSelectElement = useCallback((elem: IfcElementRecord | null) => {
@@ -1406,6 +1403,7 @@ export default function App() {
             measurements={measurements}
             showMeasureLabels={showMeasureLabels}
             measureLabelSize={measureLabelSize}
+            flashMeasureId={flashMeasure}
             activeSheets={activeSheets}
             onSelectSheet={selectSheet}
             onPickMeasurement={pickMeasurement}
