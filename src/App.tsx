@@ -79,6 +79,7 @@ export default function App() {
   const pendingRestoreRef = useRef<WorkspaceState | null>(initialStateRef.current);
   const pendingSelectionRef = useRef<WorkspaceState['selection']>(null);
   const stateSaveReadyRef = useRef(false);
+  const flatDrawingRef = useRef(false);
 
   const [models, setModels] = useState<LoadedIfcModel[]>([]);
   const [loadingState, setLoadingState] = useState<LoadingProgressState | null>({
@@ -470,6 +471,11 @@ export default function App() {
           totalTris += m.triangleCount;
           if (!m.worldBox.isEmpty()) combinedBox.union(m.worldBox);
         }
+        {
+          const flat = new THREE.Vector3();
+          combinedBox.getSize(flat);
+          flatDrawingRef.current = !combinedBox.isEmpty() && flat.y < flat.length() * 0.01;
+        }
         // Edges stay as the user left them, even on big models: the build is time-sliced and capped.
         if (!combinedBox.isEmpty()) {
           const sz = new THREE.Vector3();
@@ -510,7 +516,8 @@ export default function App() {
       // After a reload the saved camera is restored instead of framing everything again.
       if (!pendingRestoreRef.current?.camera) {
         setTimeout(() => {
-          issueCameraCommand({ type: 'iso' });
+          // A flat 2D drawing is framed from above, everything else in the isometric view
+          issueCameraCommand({ type: flatDrawingRef.current ? 'top' : 'iso' });
         }, 60);
       }
     },

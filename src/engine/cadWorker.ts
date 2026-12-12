@@ -129,6 +129,12 @@ function aciToRgb(i: number): [number, number, number] {
   return [229, 231, 235];
 }
 
+/** Black / very dark CAD colours would vanish on the dark viewport: show them light grey instead. */
+function legible(rgb: [number, number, number]): [number, number, number] {
+  const lum = (0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]) / 255;
+  return lum < 0.22 ? [229, 231, 235] : rgb;
+}
+
 /** Growable Float32Array (doubles when full): 4 bytes per value instead of 8 for number[]. */
 class FBuf {
   arr = new Float32Array(4096);
@@ -455,13 +461,15 @@ async function convert(req: CadWorkerRequest) {
     if (info?.hidden) return;
     let rgb = info?.rgb ?? aciToRgb(7);
     const ci = raw.colorIndex;
-    if (typeof raw.color === 'number') {
+    // `color` is a true colour only when set (0 is the "not set" default, not black)
+    if (typeof raw.color === 'number' && raw.color > 0 && raw.color <= 0xffffff) {
       rgb = [(raw.color >> 16) & 255, (raw.color >> 8) & 255, raw.color & 255];
     } else if (ci === 0 && ctx.parentColor) {
       rgb = ctx.parentColor;
     } else if (typeof ci === 'number' && ci >= 1 && ci <= 255) {
       rgb = aciToRgb(ci);
     }
+    rgb = legible(rgb);
     const type = raw.type;
     currentType = type;
     const n3 = (v: unknown): Vec3 | undefined => (v && typeof v === 'object' ? (v as Vec3) : undefined);

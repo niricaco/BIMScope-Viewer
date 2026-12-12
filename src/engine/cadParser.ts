@@ -206,5 +206,14 @@ export async function parseCadFile(
   const parts: string[] = [];
   if (skippedList) parts.push(`${t.error.cadSkipped} ${skippedList}`);
   if (result.truncated) parts.push(t.error.cadTruncated);
+  // An extent far from a plausible drawing size usually means a wrong unit or a stray far-away object
+  const sizeM = Math.max(rawSize.x, rawSize.z) * unit;
+  if (sizeM > 5000 || sizeM < 0.05) {
+    parts.push(
+      lang === 'hu'
+        ? `Szokatlan rajzméret: ${sizeM.toFixed(sizeM < 1 ? 3 : 0)} m (egység: ${result.insUnits || 'ismeretlen'}). Lehet, hogy egy távoli objektum vagy hibás mértékegység miatt kicsi a rajz.`
+        : `Unusual drawing size: ${sizeM.toFixed(sizeM < 1 ? 3 : 0)} m (units: ${result.insUnits || 'unknown'}). A far-away object or a wrong unit may make the drawing look tiny.`
+    );
+  }
   return { model, modelOffset: appliedOffset, notice: parts.length ? `${fileName}: ${parts.join(' ')}` : undefined };
 }

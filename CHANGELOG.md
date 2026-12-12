@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## [1.9.1] - 2026-12-12
+
+### Fixed
+- CAD drawings whose entities carry a true-colour value of 0 (the "not set" default, read as black) were drawn black on the dark viewport and looked empty. Zero is now ignored, and any black or very dark CAD colour is shown light grey so it stays visible.
+
+### Changed
+- A flat 2D drawing is framed from above (top view) when it is loaded, instead of the isometric view.
+- An unusual drawing size (over 5 km or under 5 cm after unit conversion) is reported in the loading notice with the unit code, to help spot wrong units or stray far-away objects.
+
 ## [1.9.0] - 2026-12-12
 
 ### Fixed
