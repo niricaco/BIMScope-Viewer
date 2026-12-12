@@ -54,6 +54,7 @@ interface InspectorPanelProps {
   onRemoveModel: (modelId: string) => void;
   onDownloadModel: (model: LoadedIfcModel) => void;
   onFocusModel: (model: LoadedIfcModel) => void;
+  onFocusBox: (box: import('three').Box3) => void;
 
   // Layers & Storeys
   hiddenTypes: Set<string>;
@@ -203,6 +204,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
     onRemoveModel,
     onDownloadModel,
     onFocusModel,
+    onFocusBox,
     hiddenTypes,
     hiddenStoreys,
     onToggleTypeVisibility,
@@ -538,6 +540,23 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         </span>
                       </div>
                     </div>
+                    {m.strayGroups && m.strayGroups.length > 0 && (
+                        <div className="mt-2 rounded-md border border-red-500/40 bg-red-500/[0.06] px-2.5 py-2 space-y-1.5" data-testid="stray-groups">
+                          <div className="text-[11px] font-semibold text-red-300">
+                            {t.stray.title} ({m.strayGroups.length})
+                          </div>
+                          <div className="text-[10px] text-slate-400 leading-snug">{t.stray.hint}</div>
+                        {m.strayGroups.map((g, i) => (
+                            <button
+                              key={g.id}
+                              onClick={() => onFocusBox(g.box)}
+                              className="w-full text-left text-[11px] px-2 py-1 rounded bg-white/[0.05] hover:bg-white/[0.1] text-slate-200"
+                            >
+                              {i + 1}. {g.layers.join(', ') || t.stray.layers} · {g.count}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                   </div>
                 ))}
               </div>

@@ -69,6 +69,17 @@ export interface ModelBatchEntry {
   instanceToExpressId: Map<number, number>;
 }
 
+/** A group of objects lying far away from the main drawing (e.g. a stray point of a CAD file). */
+export interface StrayGroup {
+  id: string;
+  /** Box in world space. */
+  box: THREE.Box3;
+  /** Number of stray vertices. */
+  count: number;
+  /** Names of the CAD layers involved (first few). */
+  layers: string[];
+}
+
 export interface LoadedIfcModel {
   id: string;
   fileName: string;
@@ -85,6 +96,8 @@ export interface LoadedIfcModel {
   batches: ModelBatchEntry[];
   elements: Map<number, IfcElementRecord>;
   types: string[];
+  /** Far-away object groups found in a CAD drawing (marked in red in the viewport). */
+  strayGroups?: StrayGroup[];
   storeys: { name: string; elevation: number; count: number }[];
   rawBuffer?: Uint8Array;
   storageId?: string;

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.10.0] - 2026-12-12
+
+### Changed
+- Far-away objects in a CAD drawing are no longer dropped. They stay in the model; the view is still framed on the main drawing, and every distant group is marked in red: a ring on the objects when they are on screen, an arrow with the distance at the screen edge when they are not (always visible, any zoom). Clicking a marker, or an entry in the new "Distant objects" box of the Models tab, jumps to the group.
+- The loading notice now says how many distant groups were found instead of "ignored".
+
 ## [1.9.3] - 2026-12-12
 
 ### Fixed

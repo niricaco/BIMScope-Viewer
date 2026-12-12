@@ -235,6 +235,13 @@ export const hu = {
     gpuBatches: 'GPU geometria-kötegek építése...',
     assembleView: '3D nézet összeállítása...',
   },
+  stray: {
+    label: 'Távoli objektumok',
+    jump: 'Ugrás ezekhez az objektumokhoz',
+    title: 'Távoli objektumok',
+    hint: 'Ezek az objektumok messze vannak a rajz fő részétől (talán egy kósza pont vagy elcsúszott rajzrész). A modellben maradnak, pirossal jelöltük őket.',
+    layers: 'Rétegek',
+  },
   storage: {
     title: 'Tárhely',
     appCache: 'Offline alkalmazás-gyorsítótár (program, WASM-motorok)',

@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { IfcElementRecord, IfcPropertyItem, LoadedIfcModel } from '../types/bim';
+import { IfcElementRecord, IfcPropertyItem, LoadedIfcModel, StrayGroup } from '../types/bim';
 import { MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildTextMesh } from './cadText';
-import { coreLimits, inlierBox } from './robustBounds';
+import { clusterStrays, coreLimits, inlierBox } from './robustBounds';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
 // Drawing units ($INSUNITS) -> metres
@@ -98,29 +98,6 @@ export async function parseCadFile(
       if (b) raw.union(new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max)));
     }
   }
-  // Stray segments (an end point far outside the main body) are dropped so no giant line crosses the view
-  if (limits && limits.outliers > 0) {
-    const inside = (p: Float32Array, i: number) =>
-      p[i] >= limits.min[0] && p[i] <= limits.max[0] && p[i + 1] >= limits.min[1] && p[i + 1] <= limits.max[1] && p[i + 2] >= limits.min[2] && p[i + 2] <= limits.max[2];
-    for (const l of result.layers) {
-      const keep: number[] = [];
-      for (let i = 0; i + 5 < l.positions.length; i += 6) if (inside(l.positions, i) && inside(l.positions, i + 3)) keep.push(i);
-      if (keep.length * 6 !== l.positions.length) {
-        const np = new Float32Array(keep.length * 6);
-        const nc = new Float32Array(keep.length * 6);
-        keep.forEach((i, k) => {
-          np.set(l.positions.subarray(i, i + 6), k * 6);
-          nc.set(l.colors.subarray(i, i + 6), k * 6);
-        });
-        l.positions = np;
-        l.colors = nc;
-      }
-      l.texts = l.texts.filter(
-        (t) => t.o[0] >= limits.min[0] && t.o[0] <= limits.max[0] && t.o[1] >= limits.min[1] && t.o[1] <= limits.max[1] && t.o[2] >= limits.min[2] && t.o[2] <= limits.max[2]
-      );
-    }
-    result.layers = result.layers.filter((l) => l.positions.length > 0 || l.texts.length > 0);
-  }
   const outlierShare = limits && limits.total > 0 ? limits.outliers / limits.total : 0;
   if (raw.isEmpty()) throw new Error(lang === 'hu' ? 'A rajz nem tartalmaz megjeleníthető elemeket.' : 'The drawing contains no displayable objects.');
   const rawSize = raw.getSize(new THREE.Vector3());
@@ -212,6 +189,17 @@ export async function parseCadFile(
     types.push(layerKey);
   }
 
+  const strayGroups: StrayGroup[] = [];
+  if (limits && limits.outliers > 0) {
+    const inputs = result.layers.map((l) => ({ positions: l.positions, extra: textPoints(l) }));
+    clusterStrays(inputs, limits).forEach((c, i) => {
+      const box = new THREE.Box3(new THREE.Vector3(...c.min), new THREE.Vector3(...c.max));
+      box.min.multiplyScalar(unit).add(appliedOffset);
+      box.max.multiplyScalar(unit).add(appliedOffset);
+      strayGroups.push({ id: `${modelId}:stray${i}`, box, count: c.count, layers: c.layers.slice(0, 3).map((li) => result.layers[li].name) });
+    });
+  }
+
   const model: LoadedIfcModel = {
     id: modelId,
     fileName,
@@ -228,6 +216,7 @@ export async function parseCadFile(
     batches: [],
     elements,
     types,
+    strayGroups,
     storeys: [{ name: storeyName, elevation: 0, count: elements.size }],
     rawBuffer: buffer.byteLength <= 64 * 1024 * 1024 ? buffer : undefined,
   };
@@ -242,11 +231,11 @@ export async function parseCadFile(
   if (result.truncated) parts.push(t.error.cadTruncated);
   // An extent far from a plausible drawing size usually means a wrong unit or a stray far-away object
   if (outlierShare > 0) {
-    const pct = Math.max(0.01, outlierShare * 100);
+    const n = strayGroups.length;
     parts.push(
       lang === 'hu'
-        ? `A vonalak ${pct.toFixed(pct < 1 ? 2 : 0)}%-a a rajz fő részétől távol esik, ezeket a nézet illesztése ki van hagyva a nézetből.`
-        : `${pct.toFixed(pct < 1 ? 2 : 0)}% of the geometry lies far from the main drawing and is left out of the view.`
+        ? `${n} távoli objektumcsoport (a pontok ${(outlierShare * 100).toFixed(outlierShare < 0.01 ? 2 : 0)}%-a) a rajz fő részétől messze esik, pirossal jelölve; a nézet a fő rajzra illeszkedik.`
+        : `${n} distant object group${n === 1 ? '' : 's'} (${(outlierShare * 100).toFixed(outlierShare < 0.01 ? 2 : 0)}% of the points) lie far from the main drawing and are marked in red; the view is framed on the main drawing.`
     );
   }
   const sizeM = Math.max(rawSize.x, rawSize.z) * unit;

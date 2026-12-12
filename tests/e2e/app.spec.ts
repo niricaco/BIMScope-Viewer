@@ -372,9 +372,14 @@ test('2D drawing with text, hatch, point, dimension and a Z-less SOLID loads wit
   await expect(page.getByText('PLAN').first()).toBeVisible();
 });
 
-test('stray far-away objects do not shrink a drawing to a speck', async ({ page }) => {
+test('stray far-away objects stay in the drawing, are marked, and can be jumped to', async ({ page }) => {
   await page.setInputFiles('input[type=file]', 'tests/fixtures/stray.dxf');
   await expect(page.getByText('stray.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText(/far from the main drawing/)).toBeVisible();
+  await expect(page.getByText(/distant object groups/)).toBeVisible();
   await expect(page.getByText(/Unusual drawing size/)).toHaveCount(0);
+  await expect(page.getByTestId('stray-groups')).toContainText('Distant objects (2)');
+  // red markers are always on screen (ring or edge arrow)
+  await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
+  await page.getByTestId('stray-groups').getByRole('button').first().click();
+  await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
 });

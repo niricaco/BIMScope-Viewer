@@ -235,6 +235,13 @@ export const en = {
     gpuBatches: 'Building GPU geometry batches...',
     assembleView: 'Assembling 3D view...',
   },
+  stray: {
+    label: 'Distant objects',
+    jump: 'Jump to these objects',
+    title: 'Distant objects',
+    hint: 'These objects lie far from the main drawing (maybe a stray point or a drawing that was moved). They stay in the model and are marked in red.',
+    layers: 'Layers',
+  },
   storage: {
     title: 'Storage',
     appCache: 'Offline app cache (program files, WASM engines)',

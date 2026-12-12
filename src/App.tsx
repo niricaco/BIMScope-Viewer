@@ -1277,6 +1277,7 @@ export default function App() {
           onRemoveModel={removeModel}
           onDownloadModel={downloadModel}
           onFocusModel={focusModel}
+          onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
           hiddenTypes={hiddenTypes}
           hiddenStoreys={hiddenStoreys}
           onToggleTypeVisibility={toggleTypeVisibility}
@@ -1350,6 +1351,7 @@ export default function App() {
         <main className="flex-1 relative min-w-0 h-full">
           <BimViewport
             models={models}
+            onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
             hiddenTypes={hiddenTypes}
             hiddenStoreys={hiddenStoreys}
             navMode={navMode}

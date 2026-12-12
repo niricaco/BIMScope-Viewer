@@ -69,6 +69,19 @@ interface BimViewportProps {
   onAddMeasurement: (m: Omit<MeasurementRecord, 'id' | 'label'>) => void;
   onPointerLockChange?: (locked: boolean) => void;
   onWalkSpeedChange?: (speed: number) => void;
+  /** Jump to a box (used by the red markers of far-away CAD objects). */
+  onFocusBox?: (box: THREE.Box3) => void;
+}
+
+interface StrayMark {
+  id: string;
+  x: number;
+  y: number;
+  /** True when the group is off screen: drawn as an arrow at the screen edge. */
+  edge: boolean;
+  angle: number;
+  label: string;
+  box: THREE.Box3;
 }
 
 interface ProjectedLabel {
@@ -239,11 +252,13 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onAddMeasurement,
   onPointerLockChange,
   onWalkSpeedChange,
+  onFocusBox,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
   const [contextLost, setContextLost] = useState(false);
   const [projectedLabels, setProjectedLabels] = useState<ProjectedLabel[]>([]);
+  const [strayMarks, setStrayMarks] = useState<StrayMark[]>([]);
   const pointerPos = useRef<{ x: number; y: number } | null>(null);
   const lastLabelUpdate = useRef(0);
   const [edgesLimited, setEdgesLimited] = useState(false);
@@ -752,6 +767,47 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       }
 
       setProjectedLabels(next);
+
+      // Far-away CAD objects: a red ring on them, or an arrow at the screen edge pointing to them.
+      // Projected by hand because they lie beyond the far plane at the usual viewing distance.
+      const marks: StrayMark[] = [];
+      for (const model of s.models) {
+        if (!model.visible || !model.strayGroups) continue;
+        for (const g of model.strayGroups) {
+          const c = g.box.getCenter(new THREE.Vector3());
+          const pc = c.clone().applyMatrix4(camera.matrixWorldInverse);
+          const inFront = pc.z < 0;
+          const ndc = c.clone().applyMatrix4(camera.matrixWorldInverse).applyMatrix4(camera.projectionMatrix);
+          // perspective divide (applyMatrix4 divides by w, which flips sign behind the camera)
+          let nx = ndc.x;
+          let ny = ndc.y;
+          if (!inFront) {
+            nx = -nx;
+            ny = -ny;
+          }
+          const onScreen = inFront && Math.abs(nx) <= 0.96 && Math.abs(ny) <= 0.92;
+          const d = c.distanceTo(camera.position);
+          const label = `${formatDistance(d, s.unitSystem)}`;
+          if (onScreen) {
+            marks.push({ id: g.id, x: ((nx + 1) / 2) * w, y: ((1 - ny) / 2) * h, edge: false, angle: 0, label, box: g.box });
+          } else {
+            const len = Math.hypot(nx, ny) || 1;
+            const dx = nx / len;
+            const dy = ny / len;
+            const k = Math.min(0.92 / Math.max(Math.abs(dx), 1e-6), 0.86 / Math.max(Math.abs(dy), 1e-6));
+            marks.push({
+              id: g.id,
+              x: ((dx * k + 1) / 2) * w,
+              y: ((1 - dy * k) / 2) * h,
+              edge: true,
+              angle: (Math.atan2(-dy, dx) * 180) / Math.PI,
+              label,
+              box: g.box,
+            });
+          }
+        }
+      }
+      setStrayMarks((prev) => (prev.length === 0 && marks.length === 0 ? prev : marks));
     }
 
     // Measurement end markers keep a fixed on-screen size: each frame their scale is set from the
@@ -2236,6 +2292,31 @@ export const BimViewport: React.FC<BimViewportProps> = ({
               </div>
             )}
           </div>
+        ))}
+      </div>
+
+      {/* Red markers for far-away CAD objects (always visible, click to jump there) */}
+      <div className="pointer-events-none absolute inset-0 overflow-hidden z-10">
+        {strayMarks.map((m) => (
+          <button
+            key={m.id}
+            type="button"
+            title={t.stray.jump}
+            onClick={() => onFocusBox?.(m.box)}
+            style={{ transform: `translate3d(${Math.round(m.x)}px, ${Math.round(m.y)}px, 0) translate(-50%, -50%)` }}
+            className="pointer-events-auto absolute top-0 left-0 flex items-center gap-1 text-red-400"
+          >
+            {m.edge ? (
+              <span style={{ transform: `rotate(${m.angle}deg)` }} className="text-lg leading-none font-bold drop-shadow">
+                ➤
+              </span>
+            ) : (
+              <span className="block w-9 h-9 rounded-full border-[3px] border-red-500 shadow-[0_0_0_2px_rgba(0,0,0,0.6)]" />
+            )}
+            <span className="px-1.5 py-0.5 rounded bg-[#2a0f12]/90 border border-red-500/60 text-[11px] font-mono whitespace-nowrap">
+              {t.stray.label} · {m.label}
+            </span>
+          </button>
         ))}
       </div>
 

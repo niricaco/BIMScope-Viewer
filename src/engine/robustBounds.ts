@@ -97,3 +97,85 @@ export function inlierBox(
   for (let i = 0; i + 2 < e.length; i += 3) add(e[i], e[i + 1], e[i + 2]);
   return bmin[0] === Infinity ? null : { min: bmin, max: bmax };
 }
+
+export interface StrayCluster {
+  min: [number, number, number];
+  max: [number, number, number];
+  /** Number of stray vertices in the cluster. */
+  count: number;
+  /** Indices (into `inputs`) of the layers that contribute. */
+  layers: number[];
+}
+
+/**
+ * Groups the vertices outside the core limits into clusters of nearby points (cell size twice the core span,
+ * neighbouring cells merged). Largest clusters first, at most `max` returned.
+ */
+export function clusterStrays(inputs: BoundsInput[], limits: CoreLimits, max = 12): StrayCluster[] {
+  if (limits.outliers === 0) return [];
+  const span = Math.max(limits.max[0] - limits.min[0], limits.max[1] - limits.min[1], limits.max[2] - limits.min[2], 1e-6);
+  const cell = span * 2;
+  type Cell = { key: string; ix: number; iy: number; iz: number; min: number[]; max: number[]; count: number; layers: Set<number> };
+  const cells = new Map<string, Cell>();
+  const outside = (x: number, y: number, z: number) =>
+    x < limits.min[0] || x > limits.max[0] || y < limits.min[1] || y > limits.max[1] || z < limits.min[2] || z > limits.max[2];
+  const add = (x: number, y: number, z: number, layer: number) => {
+    if (!Number.isFinite(x + y + z) || !outside(x, y, z)) return;
+    const ix = Math.floor(x / cell);
+    const iy = Math.floor(y / cell);
+    const iz = Math.floor(z / cell);
+    const key = `${ix},${iy},${iz}`;
+    let c = cells.get(key);
+    if (!c) {
+      c = { key, ix, iy, iz, min: [x, y, z], max: [x, y, z], count: 0, layers: new Set() };
+      cells.set(key, c);
+    }
+    c.count++;
+    c.layers.add(layer);
+    if (x < c.min[0]) c.min[0] = x;
+    if (y < c.min[1]) c.min[1] = y;
+    if (z < c.min[2]) c.min[2] = z;
+    if (x > c.max[0]) c.max[0] = x;
+    if (y > c.max[1]) c.max[1] = y;
+    if (z > c.max[2]) c.max[2] = z;
+  };
+  inputs.forEach((inp, li) => {
+    const p = inp.positions;
+    for (let i = 0; i + 2 < p.length; i += 3) add(p[i], p[i + 1], p[i + 2], li);
+    const e = inp.extra ?? [];
+    for (let i = 0; i + 2 < e.length; i += 3) add(e[i], e[i + 1], e[i + 2], li);
+  });
+  // union neighbouring cells
+  const parent = new Map<string, string>();
+  const find = (k: string): string => {
+    let r = k;
+    while (parent.get(r) !== r) r = parent.get(r)!;
+    parent.set(k, r);
+    return r;
+  };
+  for (const k of cells.keys()) parent.set(k, k);
+  for (const c of cells.values()) {
+    for (let dx = -1; dx <= 1; dx++)
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dz = -1; dz <= 1; dz++) {
+          const nk = `${c.ix + dx},${c.iy + dy},${c.iz + dz}`;
+          if (nk !== c.key && cells.has(nk)) parent.set(find(c.key), find(nk));
+        }
+  }
+  const groups = new Map<string, StrayCluster>();
+  for (const c of cells.values()) {
+    const r = find(c.key);
+    let g = groups.get(r);
+    if (!g) {
+      g = { min: [c.min[0], c.min[1], c.min[2]], max: [c.max[0], c.max[1], c.max[2]], count: 0, layers: [] };
+      groups.set(r, g);
+    }
+    g.count += c.count;
+    for (let k = 0; k < 3; k++) {
+      g.min[k] = Math.min(g.min[k], c.min[k]);
+      g.max[k] = Math.max(g.max[k], c.max[k]);
+    }
+    for (const l of c.layers) if (!g.layers.includes(l)) g.layers.push(l);
+  }
+  return Array.from(groups.values()).sort((a, b) => b.count - a.count).slice(0, max);
+}
