@@ -371,3 +371,10 @@ test('2D drawing with text, hatch, point, dimension and a Z-less SOLID loads wit
   await expect(page.getByText('NOTES').first()).toBeVisible();
   await expect(page.getByText('PLAN').first()).toBeVisible();
 });
+
+test('stray far-away objects do not shrink a drawing to a speck', async ({ page }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/stray.dxf');
+  await expect(page.getByText('stray.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/far from the main drawing/)).toBeVisible();
+  await expect(page.getByText(/Unusual drawing size/)).toHaveCount(0);
+});

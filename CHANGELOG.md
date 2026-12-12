@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## [1.9.2] - 2026-12-12
+
+### Fixed
+- Drawings with stray far-away objects (a real DWG measured 686 km across) no longer shrink to an invisible speck: the view is framed on the main body of the drawing (0.5-99.5 percentile box with a generous margin), stray segments and texts far outside it are left out, and a loading notice says how much was ignored.
+- The unit guess for drawings without $INSUNITS uses the main body's size, not the stray ones.
+
 ## [1.9.1] - 2026-12-12
 
 ### Fixed

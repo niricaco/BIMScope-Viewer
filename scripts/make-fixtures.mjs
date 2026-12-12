@@ -66,3 +66,18 @@ add([0, 'DIMENSION'], [8, 'NOTES'], [2, '*D1'], [10, 0], [20, 3000], [30, 0], [1
 add([0, 'ENDSEC'], [0, 'EOF']);
 fs.writeFileSync('tests/fixtures/annotated.dxf', dxf.join(''));
 console.log('wrote tests/fixtures/annotated.dxf');
+
+// tests/fixtures/stray.dxf: a 10 x 10 m grid of lines (mm) plus two stray lines ~700 km away.
+const sd = [];
+const sadd = (...pairs) => pairs.forEach(([c, v]) => sd.push(g(c, v)));
+sadd([0, 'SECTION'], [2, 'ENTITIES']);
+for (let i = 0; i <= 20; i++) {
+  sadd([0, 'LINE'], [8, 'PLAN'], [10, i * 500], [20, 0], [30, 0], [11, i * 500], [21, 10000], [31, 0]);
+  sadd([0, 'LINE'], [8, 'PLAN'], [10, 0], [20, i * 500], [30, 0], [11, 10000], [21, i * 500], [31, 0]);
+}
+for (let i = 0; i < 400; i++) sadd([0, 'LINE'], [8, 'PLAN'], [10, 100 + i * 20], [20, 5000], [30, 0], [11, 110 + i * 20], [21, 5100], [31, 0]);
+sadd([0, 'LINE'], [8, 'PLAN'], [10, 0], [20, 0], [30, 0], [11, 686000000], [21, 686000000], [31, 0]);
+sadd([0, 'LINE'], [8, 'PLAN'], [10, 5], [20, 5], [30, 0], [11, 6.8e8], [21, 1000], [31, 0]);
+sadd([0, 'ENDSEC'], [0, 'EOF']);
+fs.writeFileSync('tests/fixtures/stray.dxf', sd.join(''));
+console.log('wrote tests/fixtures/stray.dxf');

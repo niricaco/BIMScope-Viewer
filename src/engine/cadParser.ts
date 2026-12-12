@@ -5,6 +5,7 @@ import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
 import { buildTextMesh } from './cadText';
+import { coreLimits, inlierBox } from './robustBounds';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
 // Drawing units ($INSUNITS) -> metres
@@ -87,12 +88,40 @@ export async function parseCadFile(
   }
 
   // Unit scale: $INSUNITS, or a size heuristic when the drawing is unitless
+  // Framing is based on the main body of the drawing: a few stray far-away objects must not shrink it to a speck
+  const textPoints = (l: (typeof result.layers)[number]) => l.texts.flatMap((t) => t.o as number[]);
+  const limits = coreLimits(result.layers.map((l) => ({ positions: l.positions, extra: textPoints(l) })));
   const raw = new THREE.Box3();
-  for (const l of result.layers) {
-    const p = l.positions;
-    for (let i = 0; i < p.length; i += 3) raw.expandByPoint(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
-    for (const t of l.texts) raw.expandByPoint(new THREE.Vector3(t.o[0], t.o[1], t.o[2]));
+  if (limits) {
+    for (const l of result.layers) {
+      const b = inlierBox(l.positions, textPoints(l), limits);
+      if (b) raw.union(new THREE.Box3(new THREE.Vector3(...b.min), new THREE.Vector3(...b.max)));
+    }
   }
+  // Stray segments (an end point far outside the main body) are dropped so no giant line crosses the view
+  if (limits && limits.outliers > 0) {
+    const inside = (p: Float32Array, i: number) =>
+      p[i] >= limits.min[0] && p[i] <= limits.max[0] && p[i + 1] >= limits.min[1] && p[i + 1] <= limits.max[1] && p[i + 2] >= limits.min[2] && p[i + 2] <= limits.max[2];
+    for (const l of result.layers) {
+      const keep: number[] = [];
+      for (let i = 0; i + 5 < l.positions.length; i += 6) if (inside(l.positions, i) && inside(l.positions, i + 3)) keep.push(i);
+      if (keep.length * 6 !== l.positions.length) {
+        const np = new Float32Array(keep.length * 6);
+        const nc = new Float32Array(keep.length * 6);
+        keep.forEach((i, k) => {
+          np.set(l.positions.subarray(i, i + 6), k * 6);
+          nc.set(l.colors.subarray(i, i + 6), k * 6);
+        });
+        l.positions = np;
+        l.colors = nc;
+      }
+      l.texts = l.texts.filter(
+        (t) => t.o[0] >= limits.min[0] && t.o[0] <= limits.max[0] && t.o[1] >= limits.min[1] && t.o[1] <= limits.max[1] && t.o[2] >= limits.min[2] && t.o[2] <= limits.max[2]
+      );
+    }
+    result.layers = result.layers.filter((l) => l.positions.length > 0 || l.texts.length > 0);
+  }
+  const outlierShare = limits && limits.total > 0 ? limits.outliers / limits.total : 0;
   if (raw.isEmpty()) throw new Error(lang === 'hu' ? 'A rajz nem tartalmaz megjeleníthető elemeket.' : 'The drawing contains no displayable objects.');
   const rawSize = raw.getSize(new THREE.Vector3());
   let unit = UNIT_TO_METRES[result.insUnits];
@@ -123,7 +152,7 @@ export async function parseCadFile(
   for (const l of result.layers) {
     // Internal layer key is prefixed with the file name so equal layer names in two drawings stay independent
     const layerKey = `cad:${fileName}|${l.name}`;
-    const box = new THREE.Box3();
+    let box = new THREE.Box3();
     if (l.positions.length > 0) {
       const geom = new THREE.BufferGeometry();
       geom.setAttribute('position', new THREE.BufferAttribute(l.positions, 3));
@@ -139,6 +168,9 @@ export async function parseCadFile(
       group.add(lines);
       box.copy(geom.boundingBox!);
     }
+    // Per-layer framing ignores stray vertices too (the geometry itself is still drawn)
+    const layerCore = limits ? inlierBox(l.positions, textPoints(l), limits) : null;
+    const inliersOnly = layerCore ? new THREE.Box3(new THREE.Vector3(...layerCore.min), new THREE.Vector3(...layerCore.max)) : null;
     const textMesh = buildTextMesh(l.texts);
     if (textMesh) {
       textMesh.scale.setScalar(unit);
@@ -148,10 +180,12 @@ export async function parseCadFile(
       for (const tx of l.texts) box.expandByPoint(new THREE.Vector3(tx.o[0], tx.o[1], tx.o[2]));
     }
     if (box.isEmpty()) continue;
+    const strayOnly = !inliersOnly;
+    if (inliersOnly) box = inliersOnly;
     // box is in drawing units; move it to model space
     box.min.multiplyScalar(unit).add(appliedOffset);
     box.max.multiplyScalar(unit).add(appliedOffset);
-    modelBox.union(box);
+    if (!strayOnly) modelBox.union(box);
 
     const segs = l.positions.length / 6;
     totalSegments += segs;
@@ -207,6 +241,14 @@ export async function parseCadFile(
   if (skippedList) parts.push(`${t.error.cadSkipped} ${skippedList}`);
   if (result.truncated) parts.push(t.error.cadTruncated);
   // An extent far from a plausible drawing size usually means a wrong unit or a stray far-away object
+  if (outlierShare > 0) {
+    const pct = Math.max(0.01, outlierShare * 100);
+    parts.push(
+      lang === 'hu'
+        ? `A vonalak ${pct.toFixed(pct < 1 ? 2 : 0)}%-a a rajz fő részétől távol esik, ezeket a nézet illesztése ki van hagyva a nézetből.`
+        : `${pct.toFixed(pct < 1 ? 2 : 0)}% of the geometry lies far from the main drawing and is left out of the view.`
+    );
+  }
   const sizeM = Math.max(rawSize.x, rawSize.z) * unit;
   if (sizeM > 5000 || sizeM < 0.05) {
     parts.push(
