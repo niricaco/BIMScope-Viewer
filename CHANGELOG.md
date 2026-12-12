@@ -2,6 +2,22 @@
 
 ## Unreleased
 
+## [1.17.0] - 2026-12-12
+
+### Added
+- Four view compass styles (clean axes, clickable view cube with face/edge/corner views, north arrow, cube + axes); switch with the small button under the compass, remembered.
+- Rotation lock (padlock at the end of the view buttons), shown only in axis-aligned views such as Top/Front/Right; pan and zoom keep working.
+- Esc in the measure tool cancels a pending measurement and returns to Select.
+
+### Fixed
+- Changing a PDF's drawing scale no longer leaves the old drawing behind under the new one.
+- PDF pages with a /Rotate entry (e.g. upside-down sprinkler sheets) are shown the way a PDF viewer shows them.
+- "Top" keeps the current heading and only snaps it to the nearest 90 degrees instead of flipping the drawing back to north-up.
+- Orbit zoom no longer stalls at the minimum distance (the camera dollies through), and the minimum distance / near plane are smaller so drawing details can be inspected.
+- Measuring on large drawings: the pick/snap radius follows the depth of the drawing itself, so lines and end points are found again after heavy zooming.
+- Removing a model also removes the measurements that were made on it (all of them when the last model goes).
+- Empty-state and error texts list all supported formats (DWG/DXF, STEP/IGES/BREP, PDF, SKP, ...).
+
 ## [1.16.2] - 2026-12-12
 
 ### Changed

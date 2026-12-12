@@ -519,6 +519,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = (props) => {
                         )}
                         <button
                           onClick={() => onRemoveModel(m.id)}
+                          title={t.inspector.removeModel}
+                          aria-label={t.inspector.removeModel}
                           className="p-1.5 rounded-md text-slate-400 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                         >
                           <Trash2 className="w-3.5 h-3.5" />

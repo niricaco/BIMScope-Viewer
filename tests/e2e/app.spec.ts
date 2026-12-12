@@ -852,3 +852,118 @@ test("opening a file while the start-up sample is still loading is not overwritt
   await expect(page.getByText("red-box.glb").first()).toBeVisible();
   await expect(page.getByText(/\.ifc/)).toHaveCount(0);
 });
+
+test("view compass styles, view cube click and rotation lock in axis-aligned views", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(2500);
+  const compass = page.getByTestId("view-compass");
+  await expect(compass).toHaveAttribute("data-style", "axes");
+  await page.getByTestId("compass-style-switch").click();
+  await expect(compass).toHaveAttribute("data-style", "cube");
+  // 3D view: no lock button
+  await expect(page.getByTestId("rotate-lock")).toHaveCount(0);
+  // clicking a cube face turns the view straight onto it
+  await page
+    .getByTestId("viewcube-front")
+    .click({ position: { x: 20, y: 20 } });
+  await expect(page.getByTestId("rotate-lock")).toBeVisible({ timeout: 5000 });
+  await page.getByTestId("rotate-lock").click();
+  const box = await canvasBox(page);
+  const cx = box.x + box.width / 2;
+  const cy = box.y + box.height / 2;
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 120, cy + 90, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  // still aligned because rotation is locked
+  await expect(page.getByTestId("rotate-lock")).toBeVisible();
+  await page.getByTestId("rotate-lock").click(); // unlock
+  await page.mouse.move(cx, cy);
+  await page.mouse.down();
+  await page.mouse.move(cx + 120, cy + 90, { steps: 8 });
+  await page.mouse.up();
+  await expect(page.getByTestId("rotate-lock")).toHaveCount(0, {
+    timeout: 5000,
+  });
+  // the other styles render
+  for (const st of ["north", "combo", "axes"]) {
+    await page.getByTestId("compass-style-switch").click();
+    await expect(compass).toHaveAttribute(
+      "data-style",
+      st === "north" ? "north" : st === "combo" ? "combo" : "axes",
+    );
+  }
+});
+
+test("removing the model also removes its measurements", async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await page.waitForTimeout(1500);
+  await main(page)
+    .getByRole("button", { name: "Measure", exact: true })
+    .click();
+  const b = await canvasBox(page);
+  for (const [fx, fy] of [
+    [0.45, 0.5],
+    [0.55, 0.52],
+  ]) {
+    await page.mouse.move(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+    await page.mouse.click(b.x + b.width * fx, b.y + b.height * fy);
+    await page.waitForTimeout(250);
+  }
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(
+    page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first(),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Files/ })
+    .first()
+    .click();
+  await page.getByTitle("Remove model").first().click();
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/)).toHaveCount(0);
+});
+
+test("measuring still finds drawing lines after zooming in a lot (pick radius follows the drawing depth)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 800 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await fitView(page);
+  const [x, y] = await at(page, 380, 400);
+  await page.mouse.move(x, y);
+  for (let i = 0; i < 12; i++) {
+    await page.mouse.wheel(0, -300);
+    await page.waitForTimeout(60);
+  }
+  await page.waitForTimeout(800);
+  await main(page)
+    .getByRole("button", { name: "Measure", exact: true })
+    .click();
+  // somewhere along the screen the outline must be found: scan a horizontal band
+  let found = false;
+  const b = await canvasBox(page);
+  for (let px = b.x + 20; px < b.x + b.width - 20 && !found; px += 12) {
+    await page.mouse.move(px, b.y + b.height / 2);
+    await page.waitForTimeout(40);
+    found =
+      (await page
+        .getByText("Move mouse onto the model surface to measure")
+        .count()) === 0;
+  }
+  expect(found).toBe(true);
+});

@@ -8,6 +8,8 @@ import {
   Footprints,
   Grid3x3,
   LoaderCircle,
+  Lock,
+  LockOpen,
   Maximize2,
   MousePointer,
   Orbit,
@@ -48,6 +50,10 @@ export interface BottomDockProps {
   onToggleSectionFlip: (axis: SectionAxis) => void;
   onResetSections: () => void;
   onCameraPreset: (preset: CameraPreset) => void;
+  /** Rotation lock toggle; shown only in axis-aligned (non-3D) views. */
+  axisAligned?: boolean;
+  rotateLock?: boolean;
+  onToggleRotateLock?: () => void;
 }
 
 export const BottomDock: React.FC<BottomDockProps> = ({
@@ -79,6 +85,9 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   onToggleSectionFlip,
   onResetSections,
   onCameraPreset,
+  axisAligned = false,
+  rotateLock = false,
+  onToggleRotateLock,
 }) => {
   const { t } = useTranslation();
   const [bgPickerOpen, setBgPickerOpen] = useState(false);
@@ -426,6 +435,20 @@ export const BottomDock: React.FC<BottomDockProps> = ({
               >
                 <Maximize2 className="w-3.5 h-3.5" />
               </button>
+              {axisAligned && onToggleRotateLock && (
+                <button
+                  onClick={onToggleRotateLock}
+                  title={rotateLock ? t.viewport.rotateUnlock : t.viewport.rotateLock}
+                  aria-label={rotateLock ? t.viewport.rotateUnlock : t.viewport.rotateLock}
+                  aria-pressed={rotateLock}
+                  data-testid="rotate-lock"
+                  className={`p-1.5 rounded-md transition-colors shrink-0 ${
+                    rotateLock ? 'text-sky-300 bg-sky-500/20' : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
+                  }`}
+                >
+                  {rotateLock ? <Lock className="w-3.5 h-3.5" /> : <LockOpen className="w-3.5 h-3.5" />}
+                </button>
+              )}
             </div>
           </div>
         </div>

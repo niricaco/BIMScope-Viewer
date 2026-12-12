@@ -54,6 +54,7 @@ export async function parsePdfFile(
         pdfjs.OPS as never,
         ocg as never,
         (id) => ocg.isVisible({ type: "OCG", id } as never),
+        ((page as unknown as { rotate?: number }).rotate ?? 0) as number,
       );
       const segs = done.layers.reduce((n, l) => n + l.positions.length / 6, 0);
       let image:

@@ -48,7 +48,9 @@ export async function extractPdfPage(
   },
   OPS: PdfOps,
   optionalContent: { getGroup(id: string): { name?: string } | null; isVisible?(g: unknown): boolean } | null,
-  isGroupVisible: (id: string) => boolean
+  isGroupVisible: (id: string) => boolean,
+  /** The page's /Rotate (degrees, clockwise): the drawing is shown the way a PDF viewer shows it. */
+  rotation = 0
 ): Promise<{ done: PdfDone; imageCount: number }> {
   const ol = await page.getOperatorList();
   const layers = new Map<string, Buf>();
@@ -65,7 +67,11 @@ export async function extractPdfPage(
     return b;
   };
 
-  let ctm: Mat = [1, 0, 0, 1, 0, 0];
+  const rad = (((Math.round(rotation / 90) * 90) % 360) * Math.PI) / 180;
+  const rc = Math.round(Math.cos(rad));
+  const rs = Math.round(Math.sin(rad));
+  const pageRot: Mat = [rc, -rs, rs, rc, 0, 0]; // clockwise page rotation in y-up space
+  let ctm: Mat = pageRot;
   const stack: Mat[] = [];
   let stroke: [number, number, number] = [0, 0, 0];
   let fillC: [number, number, number] = [0, 0, 0];
@@ -201,7 +207,7 @@ export async function extractPdfPage(
   let textCount = 0;
   for (const it of tc.items as { str?: string; transform?: number[]; height?: number }[]) {
     if (!it.str || !it.str.trim() || !it.transform) continue;
-    const [a, b, c, dd, e, f] = it.transform;
+    const [a, b, c, dd, e, f] = mulM(pageRot, it.transform as Mat);
     if (!Number.isFinite(a + b + c + dd + e + f)) continue;
     const ent = entities.length;
     if (ent >= MAX_ENTITIES) break;

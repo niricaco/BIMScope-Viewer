@@ -12,6 +12,7 @@ import { declutterLabels, shouldShowLabel } from '../utils/labelDeclutter';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { useTranslation } from '../i18n/useTranslation';
+import { ViewCompass } from './ViewCompass';
 import { ArrowDown, ArrowUp, Ruler } from 'lucide-react';
 import { CategoryColorMap, defaultCategoryHex } from '../utils/categoryColors';
 import {
@@ -28,7 +29,9 @@ import {
 } from '../types/bim';
 
 export interface CameraCommand {
-  type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint';
+  type: CameraPreset | 'focus-box' | 'focus-point' | 'focus-measurement' | 'viewpoint' | 'view-dir';
+  /** view-dir only: direction from the target towards the camera (three.js world axes). */
+  dir?: [number, number, number];
   position?: [number, number, number];
   target?: [number, number, number];
   box?: THREE.Box3;
@@ -75,6 +78,10 @@ interface BimViewportProps {
   onWalkSpeedChange?: (speed: number) => void;
   /** Jump to a box (used by the red markers of far-away CAD objects). */
   onFocusBox?: (box: THREE.Box3) => void;
+  /** Rotation lock (only effective while looking straight along a world axis; pan and zoom stay). */
+  rotateLock?: boolean;
+  /** Reports whether the view looks straight along a world axis (top/front/right/... or a flat drawing). */
+  onAxisAlignedChange?: (aligned: boolean) => void;
   /** Active "sheet" (far-away cluster) per CAD model; missing/null = the main drawing. */
   activeSheets?: Record<string, string | null>;
   onSelectSheet?: (modelId: string, sheetId: string | null) => void;
@@ -292,6 +299,8 @@ export const BimViewport: React.FC<BimViewportProps> = ({
   onPickMeasurement,
   measureLabelSize = 14,
   flashMeasureId,
+  rotateLock = false,
+  onAxisAlignedChange,
 }) => {
   const { t } = useTranslation();
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -713,17 +722,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       box.getCenter(center);
 
       const extent = Math.max(size.length(), 20);
-      const nextNear = Math.max(0.08, Math.min(0.45, extent / 3000));
+      const nextNear = Math.max(0.01, Math.min(0.45, extent / 3000));
       const nextFar = Math.max(5000, extent * 25);
       if (
-        Math.abs(camera.near - nextNear) > 0.05 ||
+        Math.abs(camera.near - nextNear) > Math.max(0.002, camera.near * 0.2) ||
         Math.abs(camera.far - nextFar) > 500
       ) {
         camera.near = nextNear;
         camera.far = nextFar;
         camera.updateProjectionMatrix();
       }
-      controls.minDistance = Math.min(0.3, Math.max(0.08, extent * 0.0005));
+      controls.minDistance = Math.min(0.3, Math.max(0.03, extent * 0.0005));
       controls.maxDistance = Math.max(1500, extent * 10);
 
       const horiz = Math.max(size.x, size.z, 30);
@@ -1285,12 +1294,45 @@ export const BimViewport: React.FC<BimViewportProps> = ({
             // "Top" never throws the view somewhere else (use zoom-extents to refit).
             const cur = camera.position.distanceTo(controls.target);
             const keep = Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            // keep the current heading, snapped to the nearest 90 degrees (a rotated drawing is only straightened)
+            const fw = camera.getWorldDirection(new THREE.Vector3());
+            let hx = fw.x;
+            let hz = fw.z;
+            if (Math.hypot(hx, hz) < 0.3) {
+              const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+              hx = up.x;
+              hz = up.z;
+            }
+            if (Math.hypot(hx, hz) < 1e-6) {
+              hx = 0;
+              hz = -1;
+            }
+            if (Math.abs(hx) > Math.abs(hz)) {
+              hx = Math.sign(hx);
+              hz = 0;
+            } else {
+              hx = 0;
+              hz = Math.sign(hz);
+            }
             if (keep) {
               transition.targetLook.copy(controls.target);
-              transition.targetPos.set(controls.target.x, controls.target.y + cur, controls.target.z + 0.05);
+              transition.targetPos.set(controls.target.x - hx * 0.05, controls.target.y + cur, controls.target.z - hz * 0.05);
             } else {
               transition.targetPos.set(center.x, center.y + dist * 1.08, center.z + 0.05);
             }
+            break;
+          }
+          case 'view-dir': {
+            // look from the given direction at the current target, keeping the distance
+            const d = new THREE.Vector3(...(cmd.dir ?? [0, 1, 0]));
+            if (d.lengthSq() < 1e-9) d.set(0, 1, 0);
+            d.normalize();
+            if (Math.abs(d.x) < 1e-6 && Math.abs(d.z) < 1e-6) d.z = 0.0005 * Math.sign(d.y || 1); // keep "north up" in top/bottom
+            const cur = camera.position.distanceTo(controls.target);
+            const keep = Number.isFinite(cur) && cur > 0.5 && cur < dist * 4;
+            const len = keep ? cur : dist;
+            transition.targetLook.copy(keep ? controls.target : center);
+            transition.targetPos.copy(transition.targetLook).addScaledVector(d.normalize(), len);
             break;
           }
           case 'front':
@@ -1448,7 +1490,22 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       pointerNdc.x = ((clientX - rect.left) / rect.width) * 2 - 1;
       pointerNdc.y = -((clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
-      const camDist = camera.position.distanceTo(controls.target);
+      // Pixel size in the world at the depth of the drawing itself. The orbit target can sit far nearer than a
+      // flat drawing (after zoom-to-cursor), which made the pick radius collapse to nothing on big drawings.
+      let camDist = camera.position.distanceTo(controls.target);
+      if (lines.length > 0) {
+        const g = lines[0].geometry;
+        if (!g.boundingBox) g.computeBoundingBox();
+        if (g.boundingBox) {
+          const wb = g.boundingBox.clone().applyMatrix4(lines[0].matrixWorld);
+          const sz = wb.getSize(new THREE.Vector3());
+          if (sz.y < Math.max(sz.x, sz.z) * 0.02) {
+            const fwd = camera.getWorldDirection(new THREE.Vector3());
+            const t = ((wb.min.y + wb.max.y) / 2 - camera.position.y) / (Math.abs(fwd.y) > 1e-6 ? fwd.y : NaN);
+            if (Number.isFinite(t) && t > 1e-4) camDist = t; // distance along the view axis to the drawing plane
+          }
+        }
+      }
       const worldPerPx = (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * camDist) / h;
       const prevThr = raycaster.params.Line.threshold;
       raycaster.params.Line.threshold = worldPerPx * 8;
@@ -2008,6 +2065,17 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     window.addEventListener('blur', onBlur);
     document.addEventListener('pointerlockchange', onPointerLock);
     renderer.domElement.addEventListener('mousedown', onMouseDown);
+    // Orbit zoom would stall at minDistance: keep going by moving camera and target together ("dolly through").
+    const onWheelThrough = (e: WheelEvent) => {
+      if (e.deltaY >= 0 || stateRef.current.navMode === 'walk') return;
+      const dist = camera.position.distanceTo(controls.target);
+      if (dist > controls.minDistance * 1.08) return;
+      const fwd = camera.getWorldDirection(_vecA).clone();
+      const step = controls.minDistance * 0.35;
+      camera.position.addScaledVector(fwd, step);
+      controls.target.addScaledVector(fwd, step);
+    };
+    renderer.domElement.addEventListener('wheel', onWheelThrough, { passive: true });
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -2041,6 +2109,7 @@ export const BimViewport: React.FC<BimViewportProps> = ({
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('pointerlockchange', onPointerLock);
       renderer.domElement.removeEventListener('mousedown', onMouseDown);
+      renderer.domElement.removeEventListener('wheel', onWheelThrough);
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
@@ -2177,10 +2246,11 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     const ref = sceneRefs.current;
     if (!ref) return;
 
-    const activeIds = new Set(models.map((m) => m.id));
+    // a rebuilt model (e.g. PDF scale change) keeps its id but has a new group: drop the old group too
+    const activeGroups = new Set<THREE.Object3D>(models.map((m) => m.group));
     for (let i = ref.modelsGroup.children.length - 1; i >= 0; i--) {
       const child = ref.modelsGroup.children[i];
-      if (!activeIds.has(child.userData.modelId)) {
+      if (!activeGroups.has(child)) {
         ref.modelsGroup.remove(child);
       }
     }
@@ -2624,6 +2694,16 @@ export const BimViewport: React.FC<BimViewportProps> = ({
     };
   }, [cameraStateGetterRef]);
 
+  // Axis-aligned views (top/front/right...) and the rotation lock that protects them from accidental orbiting
+  const axisAligned = compass.length === 3 && compass.some((a) => Math.abs(a.z) > 0.995);
+  useEffect(() => {
+    onAxisAlignedChange?.(axisAligned);
+  }, [axisAligned, onAxisAlignedChange]);
+  useEffect(() => {
+    const ref = sceneRefs.current;
+    if (ref) ref.controls.enableRotate = !(rotateLock && axisAligned);
+  }, [rotateLock, axisAligned]);
+
   // Camera Presets & Focus Commands
   useEffect(() => {
     const ref = sceneRefs.current;
@@ -2730,33 +2810,12 @@ export const BimViewport: React.FC<BimViewportProps> = ({
         ))}
       </div>
 
-      {/* Axis compass: shows how the world axes (X red, Y green = north, Z blue = up) point on screen */}
+      {/* View compass: axes / view cube / north arrow (style is remembered, see ViewCompass) */}
       {compass.length === 3 && (
-        <svg
-          width="84"
-          height="84"
-          viewBox="-42 -42 84 84"
-          className="pointer-events-none absolute top-3 left-3 z-10 drop-shadow"
-          aria-label="Axes"
-        >
-          <circle r="40" fill="rgba(14,17,22,0.55)" stroke="rgba(255,255,255,0.12)" />
-          {[...compass]
-            .sort((a, b) => a.z - b.z)
-            .map((a) => {
-              const col = a.k === 'X' ? '#f87171' : a.k === 'Y' ? '#4ade80' : '#60a5fa';
-              const ex = a.x * 28;
-              const ey = a.y * 28;
-              return (
-                <g key={a.k} opacity={a.z < -0.1 ? 0.55 : 1}>
-                  <line x1="0" y1="0" x2={ex} y2={ey} stroke={col} strokeWidth="2.5" strokeLinecap="round" />
-                  <circle cx={ex} cy={ey} r="7" fill={col} />
-                  <text x={ex} y={ey + 3.5} textAnchor="middle" fontSize="10" fontWeight="700" fill="#0b1018">
-                    {a.k}
-                  </text>
-                </g>
-              );
-            })}
-        </svg>
+        <ViewCompass
+          axes={compass}
+          onView={(dir) => sceneRefs.current?.applyCameraCommand({ type: 'view-dir', dir })}
+        />
       )}
 
       {/* Snap mode indicator while measuring */}

@@ -135,6 +135,8 @@ export default function App() {
   const [walkSpeed, setWalkSpeed] = useState(initialStateRef.current?.walkSpeed ?? 6);
   const [pointerLocked, setPointerLocked] = useState(false);
   const [activeTool, setActiveTool] = useState<ActiveTool>('select');
+  const [axisAligned, setAxisAligned] = useState(false);
+  const [rotateLock, setRotateLock] = useState(false);
   const [unitSystem, setUnitSystemState] = useState<UnitSystem>(() => readUnitSystem());
   const setUnitSystem = (u: UnitSystem) => {
     setUnitSystemState(u);
@@ -800,6 +802,9 @@ export default function App() {
         setDockCollapsed((prev) => !prev);
       } else if (e.code === 'KeyM') {
         setActiveTool((prev) => (prev === 'measure' ? 'select' : 'measure'));
+      } else if (e.code === 'Escape') {
+        // leaving the measure tool (a pending measurement is cancelled by the viewport)
+        setActiveTool((prev) => (prev === 'measure' ? 'select' : prev));
       } else if (e.code === 'KeyF') {
         issueCameraCommand({ type: 'fit' });
       } else if (e.code === 'KeyV') {
@@ -890,6 +895,17 @@ export default function App() {
       return next;
     });
     if (selectedElement?.modelId === modelId) setSelectedElement(null);
+    // Measurements belong to what was measured: drop those whose points no longer lie on any remaining model.
+    {
+      const rest = models.filter((m) => m.id !== modelId);
+      const boxes = rest.map((m) => {
+        const b = new THREE.Box3().setFromObject(m.group);
+        const pad = Math.max(0.5, b.getSize(new THREE.Vector3()).length() * 0.01);
+        return b.expandByScalar(pad);
+      });
+      const onRest = (p: [number, number, number]) => boxes.some((b) => b.containsPoint(new THREE.Vector3(...p)));
+      setMeasurements((prev) => (rest.length === 0 ? [] : prev.filter((m) => onRest(m.p1) && onRest(m.p2))));
+    }
     setClashes((prev) =>
       prev.filter((c) => c.modelAId !== modelId && c.modelBId !== modelId)
     );
@@ -1210,6 +1226,13 @@ export default function App() {
       next.storageId = m.storageId;
       next.rawBuffer = m.rawBuffer;
       setModels((prev) => prev.map((x) => (x.id === modelId ? next : x)));
+      m.group.traverse((o) => {
+        if (o.userData.cadLayer !== undefined) {
+          const ls = o as THREE.LineSegments;
+          ls.geometry?.dispose();
+          (ls.material as THREE.Material | undefined)?.dispose();
+        }
+      });
       setMeasurements([]);
       setSelectedElement(null);
       window.setTimeout(() => issueCameraCommand({ type: 'fit' }), 50);
@@ -1471,6 +1494,8 @@ export default function App() {
         <main className="flex-1 relative min-w-0 h-full">
           <BimViewport
             models={models}
+            rotateLock={rotateLock}
+            onAxisAlignedChange={setAxisAligned}
             onFocusBox={(box) => issueCameraCommand({ type: 'focus-box', box })}
             hiddenTypes={hiddenTypes}
             hiddenStoreys={hiddenStoreys}
@@ -1593,6 +1618,9 @@ export default function App() {
             };
             return (
               <BottomDock
+                axisAligned={axisAligned}
+                rotateLock={rotateLock}
+                onToggleRotateLock={() => setRotateLock((v) => !v)}
                 collapsed={dockCollapsed}
                 onToggleCollapse={() => setDockCollapsed((v) => !v)}
                 navMode={navMode}
