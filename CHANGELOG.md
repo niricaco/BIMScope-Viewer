@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [1.9.0] - 2026-12-12
+
+### Fixed
+- DWG/DXF drawings no longer show an empty viewport. A SOLID / 3DFACE corner without a Z value produced NaN coordinates, which made the model's bounding box invalid and the camera framed nothing (not even the grid). Missing Z now counts as 0, and any non-finite or absurd coordinate is dropped and reported ("invalid SOLID ×n") instead of breaking the view.
+
+### Added
+- CAD text: TEXT, MTEXT (paragraphs, formatting codes stripped, attachment point, rotation) and block attributes (ATTRIB) are drawn as true-size text in the drawing plane, per layer.
+- POINT (small cross), HATCH (boundary outlines: lines, arcs, ellipses, polylines) and DIMENSION (drawn from its dimension block) are now shown.
+- ATTDEF, ATTRIB and VIEWPORT no longer appear in the "not shown" warning.
+- Self-generated annotated.dxf test fixture and an end-to-end test.
+
 ## [1.8.3] - 2026-12-11
 
 - **Updates reach the first reload.** Page loads are fetched from the network before the precached copy, and an open tab that can no longer load a lazy chunk after an update saves the session and reloads once.

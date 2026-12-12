@@ -4,6 +4,7 @@ import { MODEL_TINT_PALETTE } from '../utils/ifcCategories';
 import { Language } from '../i18n/LanguageContext';
 import { en } from '../i18n/en';
 import { hu } from '../i18n/hu';
+import { buildTextMesh } from './cadText';
 import type { CadWorkerRequest, CadWorkerResponse } from './cadWorker';
 
 // Drawing units ($INSUNITS) -> metres
@@ -90,7 +91,9 @@ export async function parseCadFile(
   for (const l of result.layers) {
     const p = l.positions;
     for (let i = 0; i < p.length; i += 3) raw.expandByPoint(new THREE.Vector3(p[i], p[i + 1], p[i + 2]));
+    for (const t of l.texts) raw.expandByPoint(new THREE.Vector3(t.o[0], t.o[1], t.o[2]));
   }
+  if (raw.isEmpty()) throw new Error(lang === 'hu' ? 'A rajz nem tartalmaz megjeleníthető elemeket.' : 'The drawing contains no displayable objects.');
   const rawSize = raw.getSize(new THREE.Vector3());
   let unit = UNIT_TO_METRES[result.insUnits];
   if (!unit) unit = Math.max(rawSize.x, rawSize.y, rawSize.z) > 2000 ? 0.001 : 1;
@@ -118,22 +121,34 @@ export async function parseCadFile(
   const types: string[] = [];
 
   for (const l of result.layers) {
-    const geom = new THREE.BufferGeometry();
-    geom.setAttribute('position', new THREE.BufferAttribute(l.positions, 3));
-    geom.setAttribute('color', new THREE.BufferAttribute(l.colors, 3));
-    geom.computeBoundingBox();
-    geom.computeBoundingSphere();
-    const mat = new THREE.LineBasicMaterial({ vertexColors: true });
-    const lines = new THREE.LineSegments(geom, mat);
-    lines.scale.setScalar(unit);
-    lines.position.copy(appliedOffset);
     // Internal layer key is prefixed with the file name so equal layer names in two drawings stay independent
     const layerKey = `cad:${fileName}|${l.name}`;
-    lines.userData = { cadLayer: layerKey };
-    lines.raycast = () => {};
-    group.add(lines);
-
-    const box = geom.boundingBox!.clone();
+    const box = new THREE.Box3();
+    if (l.positions.length > 0) {
+      const geom = new THREE.BufferGeometry();
+      geom.setAttribute('position', new THREE.BufferAttribute(l.positions, 3));
+      geom.setAttribute('color', new THREE.BufferAttribute(l.colors, 3));
+      geom.computeBoundingBox();
+      geom.computeBoundingSphere();
+      const mat = new THREE.LineBasicMaterial({ vertexColors: true });
+      const lines = new THREE.LineSegments(geom, mat);
+      lines.scale.setScalar(unit);
+      lines.position.copy(appliedOffset);
+      lines.userData = { cadLayer: layerKey };
+      lines.raycast = () => {};
+      group.add(lines);
+      box.copy(geom.boundingBox!);
+    }
+    const textMesh = buildTextMesh(l.texts);
+    if (textMesh) {
+      textMesh.scale.setScalar(unit);
+      textMesh.position.copy(appliedOffset);
+      textMesh.userData = { cadLayer: layerKey };
+      group.add(textMesh);
+      for (const tx of l.texts) box.expandByPoint(new THREE.Vector3(tx.o[0], tx.o[1], tx.o[2]));
+    }
+    if (box.isEmpty()) continue;
+    // box is in drawing units; move it to model space
     box.min.multiplyScalar(unit).add(appliedOffset);
     box.max.multiplyScalar(unit).add(appliedOffset);
     modelBox.union(box);

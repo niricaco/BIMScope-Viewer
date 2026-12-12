@@ -362,3 +362,12 @@ test('a new empty tab takes over the last closed tab, viewpoints are shared', as
   await expect(third.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
   expect(await third.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).toBe(sidFirst);
 });
+
+test('2D drawing with text, hatch, point, dimension and a Z-less SOLID loads without warnings', async ({ page }) => {
+  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
+  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText(/Some objects are not shown/)).toHaveCount(0);
+  await page.getByRole('button', { name: /^Layers \d/ }).first().click();
+  await expect(page.getByText('NOTES').first()).toBeVisible();
+  await expect(page.getByText('PLAN').first()).toBeVisible();
+});

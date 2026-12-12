@@ -4,10 +4,24 @@
 // never freeze the UI. All data stays in the browser.
 import { Dwg_File_Type, LibreDwg } from '@mlightcad/libredwg-web';
 import type { DwgDatabase, DwgEntity } from '@mlightcad/libredwg-web';
+import { cleanCadText } from './cadTextClean';
 
 export interface CadWorkerRequest {
   buffer: ArrayBuffer;
   isDxf: boolean;
+}
+
+/** One line of text, already placed in three.js coordinates (drawing units). */
+export interface CadTextItem {
+  s: string;
+  /** Anchor (baseline start for ha 0). */
+  o: [number, number, number];
+  /** Local X / Y axes, already multiplied by the text height (X also by the width factor). */
+  x: [number, number, number];
+  y: [number, number, number];
+  /** Horizontal alignment: 0 left, 1 centre, 2 right. */
+  ha: 0 | 1 | 2;
+  rgb: [number, number, number];
 }
 
 export interface CadLayerResult {
@@ -16,6 +30,7 @@ export interface CadLayerResult {
   positions: Float32Array;
   /** RGB 0..1 per vertex. */
   colors: Float32Array;
+  texts: CadTextItem[];
 }
 
 export type CadWorkerResponse =
@@ -52,7 +67,8 @@ const rotZ = (a: number): Mat => {
   const s = Math.sin(a);
   return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 };
-function apply(m: Mat, x: number, y: number, z: number): Vec3 {
+function apply(m: Mat, x: number, y: number, z0: number): Vec3 {
+  const z = z0 || 0; // 2D entities (SOLID, 3DFACE, DIMENSION points, ...) carry no Z
   return {
     x: m[0] * x + m[4] * y + m[8] * z + m[12],
     y: m[1] * x + m[5] * y + m[9] * z + m[13],
@@ -141,7 +157,11 @@ class FBuf {
 interface LayerBuf {
   pos: FBuf;
   col: FBuf;
+  texts: CadTextItem[];
 }
+const MAX_TEXTS = 100_000;
+/** Types that are deliberately not drawn and not worth a warning. */
+const SILENT_TYPES = new Set(['VIEWPORT', 'ATTDEF', 'ATTRIB']);
 
 interface Ctx {
   depth: number;
@@ -190,6 +210,18 @@ async function convert(req: CadWorkerRequest) {
   }
 
   const layers = new Map<string, LayerBuf>();
+  let currentType = '';
+  const ext = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const getBuf = (layer: string): LayerBuf => {
+    let b = layers.get(layer);
+    if (!b) {
+      b = { pos: new FBuf(), col: new FBuf(), texts: [] };
+      layers.set(layer, b);
+    }
+    return b;
+  };
+  let textCount = 0;
+  const pointList: { layer: string; rgb: [number, number, number]; x: number; y: number; z: number }[] = [];
   const skipped: Record<string, number> = {};
   let segmentCount = 0;
   let truncated = false;
@@ -202,11 +234,21 @@ async function convert(req: CadWorkerRequest) {
     }
     let buf = layers.get(layer);
     if (!buf) {
-      buf = { pos: new FBuf(), col: new FBuf() };
+      buf = { pos: new FBuf(), col: new FBuf(), texts: [] };
       layers.set(layer, buf);
     }
     const p = apply(m, a.x, a.y, a.z);
     const q = apply(m, b.x, b.y, b.z);
+    // A single non-finite or absurd coordinate would poison the bounding box (camera at NaN = empty view)
+    if (!(Math.abs(p.x) < 1e12 && Math.abs(p.y) < 1e12 && Math.abs(p.z) < 1e12 && Math.abs(q.x) < 1e12 && Math.abs(q.y) < 1e12 && Math.abs(q.z) < 1e12)) {
+      const k = `invalid ${currentType}`;
+      skipped[k] = (skipped[k] ?? 0) + 1;
+      return;
+    }
+    ext.minX = Math.min(ext.minX, p.x, q.x);
+    ext.maxX = Math.max(ext.maxX, p.x, q.x);
+    ext.minY = Math.min(ext.minY, p.y, q.y);
+    ext.maxY = Math.max(ext.maxY, p.y, q.y);
     // CAD Z-up -> three.js Y-up
     buf.pos.push6(p.x, p.z, -p.y, q.x, q.z, -q.y);
     const r = rgb[0] / 255;
@@ -263,6 +305,148 @@ async function convert(req: CadWorkerRequest) {
     return out;
   };
 
+  const lin = (m: Mat, x: number, y: number): [number, number, number] => {
+    // direction (no translation) in three.js coordinates
+    const dx = m[0] * x + m[4] * y;
+    const dy = m[1] * x + m[5] * y;
+    const dz = m[2] * x + m[6] * y;
+    return [dx, dz, -dy];
+  };
+
+  /** Places lines of text in the drawing plane. `va`: 0 baseline, 1 bottom, 2 middle, 3 top (of the whole block). */
+  const emitText = (
+    layer: string,
+    rgb: [number, number, number],
+    m: Mat,
+    origin: Vec3,
+    rot: number,
+    h: number,
+    wf: number,
+    ha: 0 | 1 | 2,
+    va: number,
+    lines: string[]
+  ) => {
+    if (!(h > 0) || !Number.isFinite(h) || lines.length === 0) return;
+    if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y) || !Number.isFinite(rot)) return;
+    const c = Math.cos(rot);
+    const sn = Math.sin(rot);
+    const ls = 1.6; // line pitch in text heights
+    const total = h + (lines.length - 1) * ls * h;
+    let first = 0; // baseline of the first line, relative to the anchor
+    if (va === 3) first = -h;
+    else if (va === 2) first = total / 2 - h;
+    else if (va === 1 && lines.length > 1) first = (lines.length - 1) * ls * h;
+    const ax = lin(m, c, sn);
+    const ay = lin(m, -sn, c);
+    const buf = getBuf(layer);
+    lines.forEach((line, i) => {
+      if (textCount >= MAX_TEXTS) {
+        skipped['text (limit)'] = (skipped['text (limit)'] ?? 0) + 1;
+        return;
+      }
+      const dy = first - i * ls * h;
+      const w = apply(m, origin.x - sn * dy, origin.y + c * dy, origin.z);
+      if (!(Math.abs(w.x) < 1e12 && Math.abs(w.y) < 1e12)) return;
+      ext.minX = Math.min(ext.minX, w.x);
+      ext.maxX = Math.max(ext.maxX, w.x);
+      ext.minY = Math.min(ext.minY, w.y);
+      ext.maxY = Math.max(ext.maxY, w.y);
+      buf.texts.push({
+        s: line,
+        o: [w.x, w.z, -w.y],
+        x: [ax[0] * h * wf, ax[1] * h * wf, ax[2] * h * wf],
+        y: [ay[0] * h, ay[1] * h, ay[2] * h],
+        ha,
+        rgb,
+      });
+      textCount++;
+    });
+  };
+
+  /** TEXT-like record (TEXT entity, or the text part of an ATTRIB). */
+  const emitSimpleText = (layer: string, rgb: [number, number, number], m: Mat, t: Record<string, unknown>) => {
+    const str = typeof t.text === 'string' ? t.text : '';
+    const lines = cleanCadText(str, false);
+    const start = t.startPoint as Vec3 | undefined;
+    if (!start || lines.length === 0) return;
+    const halign = (t.halign as number) || 0;
+    const valign = (t.valign as number) || 0;
+    const end = t.endPoint as Vec3 | undefined;
+    const aligned = (halign === 1 || halign === 2 || halign === 4 || valign !== 0) && halign !== 3 && halign !== 5;
+    const anchor = aligned && end && (end.x !== 0 || end.y !== 0) ? end : start;
+    const ha: 0 | 1 | 2 = halign === 1 || halign === 4 ? 1 : halign === 2 ? 2 : 0;
+    const va = halign === 4 ? 2 : valign;
+    const mm = mul(m, ocsMatrix(t.extrusionDirection as Vec3 | undefined));
+    emitText(
+      layer,
+      rgb,
+      mm,
+      { x: anchor.x, y: anchor.y, z: (t.elevation as number) || 0 },
+      (t.rotation as number) || 0,
+      (t.textHeight as number) || 0,
+      (t.xScale as number) || 1,
+      ha,
+      va,
+      lines
+    );
+  };
+
+  const hatchOutline = (layer: string, rgb: [number, number, number], m: Mat, raw: Record<string, unknown>) => {
+    const paths = (raw.boundaryPaths as Record<string, unknown>[]) ?? [];
+    const mm = mul(m, ocsMatrix(raw.extrusionDirection as Vec3 | undefined));
+    const z = (raw.elevation as number) || 0;
+    for (const path of paths) {
+      const verts = path.vertices as { x: number; y: number; bulge?: number }[] | undefined;
+      if (verts && verts.length > 1) {
+        const pts: Vec3[] = [];
+        const closed = path.isClosed !== false;
+        for (let i = 0; i < verts.length; i++) {
+          const v = verts[i];
+          const cur = { x: v.x, y: v.y, z };
+          if (i === 0) pts.push(cur);
+          const nxt = i + 1 < verts.length ? verts[i + 1] : closed ? verts[0] : null;
+          if (!nxt) continue;
+          if (v.bulge) {
+            const arc = bulgePoints(cur, { x: nxt.x, y: nxt.y, z }, v.bulge);
+            if (i + 1 >= verts.length) arc.pop();
+            pts.push(...arc);
+          } else if (i + 1 < verts.length) pts.push({ x: nxt.x, y: nxt.y, z });
+        }
+        polyline(layer, rgb, mm, pts, closed);
+        continue;
+      }
+      for (const ed of (path.edges as Record<string, unknown>[]) ?? []) {
+        const et = ed.type as number;
+        if (et === 1) {
+          const a = ed.start as Vec3 | undefined;
+          const b = ed.end as Vec3 | undefined;
+          if (a && b) seg(layer, rgb, mm, { x: a.x, y: a.y, z }, { x: b.x, y: b.y, z });
+        } else if (et === 2) {
+          const c = ed.center as Vec3 | undefined;
+          const r = ed.radius as number;
+          if (!c || !(r > 0)) continue;
+          let a0 = (ed.startAngle as number) || 0;
+          let a1 = (ed.endAngle as number) || 0;
+          if (ed.isCCW === false) [a0, a1] = [a1, a0];
+          polyline(layer, rgb, mm, arcPoints(c.x, c.y, z, r, r, 0, a0, a1), false);
+        } else if (et === 3) {
+          const c = ed.center as Vec3 | undefined;
+          const ma = (ed.majorAxisEndPoint ?? ed.endPoint) as Vec3 | undefined;
+          if (!c || !ma) continue;
+          const rx = Math.hypot(ma.x, ma.y);
+          const ry = rx * ((ed.axisRatio as number) || (ed.minorToMajorRatio as number) || 1);
+          let a0 = (ed.startAngle as number) || 0;
+          let a1 = (ed.endAngle as number) || Math.PI * 2;
+          if (ed.isCCW === false) [a0, a1] = [a1, a0];
+          polyline(layer, rgb, mm, arcPoints(c.x, c.y, z, rx, ry, Math.atan2(ma.y, ma.x), a0, a1), false);
+        } else if (et === 4) {
+          const pts = ((ed.fitDatum ?? ed.controlPoints) as { x: number; y: number }[] | undefined) ?? [];
+          polyline(layer, rgb, mm, pts.map((p) => ({ x: p.x, y: p.y, z })), false);
+        }
+      }
+    }
+  };
+
   const process = (e: DwgEntity, parent: Mat, ctx: Ctx) => {
     const raw = e as unknown as Record<string, unknown> & DwgEntity;
     if (raw.isVisible === false) return;
@@ -279,6 +463,7 @@ async function convert(req: CadWorkerRequest) {
       rgb = aciToRgb(ci);
     }
     const type = raw.type;
+    currentType = type;
     const n3 = (v: unknown): Vec3 | undefined => (v && typeof v === 'object' ? (v as Vec3) : undefined);
 
     switch (type) {
@@ -383,6 +568,15 @@ async function convert(req: CadWorkerRequest) {
       }
       case 'INSERT': {
         if (ctx.depth >= 6) break;
+        // Attribute values are placed in the space the INSERT lives in (not transformed by the block)
+        for (const a of (raw.attribs as Record<string, unknown>[] | undefined) ?? []) {
+          const flags = (a.flags as number) || 0;
+          const t = a.text as Record<string, unknown> | undefined;
+          if (flags & 1 || a.isVisible === false || !t || typeof t !== 'object') continue;
+          const al = typeof a.layer === 'string' ? a.layer : layerName;
+          if (layerInfo.get(al)?.hidden) continue;
+          emitSimpleText(al, layerInfo.get(al)?.rgb ?? rgb, parent, t);
+        }
         const block = blocks.get(raw.name as string);
         if (!block) break;
         const ip = n3(raw.insertionPoint) ?? { x: 0, y: 0, z: 0 };
@@ -411,8 +605,59 @@ async function convert(req: CadWorkerRequest) {
         }
         break;
       }
+      case 'TEXT': {
+        emitSimpleText(layerName, rgb, parent, raw);
+        break;
+      }
+      case 'MTEXT': {
+        const ip = n3(raw.insertionPoint);
+        if (!ip) break;
+        const ap = Math.min(9, Math.max(1, (raw.attachmentPoint as number) || 1));
+        const col = (ap - 1) % 3;
+        const row = Math.floor((ap - 1) / 3);
+        const dir = n3(raw.direction);
+        const rot = dir && (dir.x !== 0 || dir.y !== 0) ? Math.atan2(dir.y, dir.x) : (raw.rotation as number) || 0;
+        emitText(
+          layerName,
+          rgb,
+          mul(parent, ocsMatrix(n3(raw.extrusionDirection))),
+          { x: ip.x, y: ip.y, z: ip.z || 0 },
+          rot,
+          (raw.textHeight as number) || 0,
+          1,
+          col === 0 ? 0 : col === 1 ? 1 : 2,
+          row === 0 ? 3 : row === 1 ? 2 : 1,
+          cleanCadText(typeof raw.text === 'string' ? raw.text : '', true)
+        );
+        break;
+      }
+      case 'POINT': {
+        const pos = n3(raw.position);
+        if (!pos) break;
+        const w = apply(parent, pos.x, pos.y, pos.z);
+        if (Number.isFinite(w.x) && Number.isFinite(w.y) && Math.abs(w.x) < 1e12 && Math.abs(w.y) < 1e12) {
+          pointList.push({ layer: layerName, rgb, x: w.x, y: w.y, z: w.z });
+        }
+        break;
+      }
+      case 'HATCH': {
+        hatchOutline(layerName, rgb, parent, raw);
+        break;
+      }
+      case 'DIMENSION': {
+        // A dimension is drawn by its anonymous block (lines, arrow heads, text)
+        if (ctx.depth >= 6) break;
+        const block = blocks.get(raw.name as string);
+        if (!block) {
+          skipped[type] = (skipped[type] ?? 0) + 1;
+          break;
+        }
+        const childCtx: Ctx = { depth: ctx.depth + 1, insertLayer: layerName === '0' ? ctx.insertLayer : layerName, parentColor: rgb };
+        for (const child of block) process(child, parent, childCtx);
+        break;
+      }
       default:
-        skipped[type] = (skipped[type] ?? 0) + 1;
+        if (!SILENT_TYPES.has(type)) skipped[type] = (skipped[type] ?? 0) + 1;
     }
   };
 
@@ -422,14 +667,26 @@ async function convert(req: CadWorkerRequest) {
     process(e, ident(), { depth: 0 });
   }
 
+  // Points become small crosses, sized from the PDSIZE variable or the drawing extent
+  if (pointList.length > 0) {
+    const hdr = db.header as unknown as { PDSIZE?: number } | undefined;
+    const diag = Number.isFinite(ext.minX) ? Math.hypot(ext.maxX - ext.minX, ext.maxY - ext.minY) : 0;
+    const size = hdr?.PDSIZE && hdr.PDSIZE > 0 ? hdr.PDSIZE / 2 : Math.max(diag * 0.004, 1e-6);
+    const id = ident();
+    for (const pt of pointList) {
+      seg(pt.layer, pt.rgb, id, { x: pt.x - size, y: pt.y, z: pt.z }, { x: pt.x + size, y: pt.y, z: pt.z });
+      seg(pt.layer, pt.rgb, id, { x: pt.x, y: pt.y - size, z: pt.z }, { x: pt.x, y: pt.y + size, z: pt.z });
+    }
+  }
+
   post({ type: 'progress', stage: 'pack', percent: 90 });
   const out: CadLayerResult[] = [];
   const transfer: Transferable[] = [];
   for (const [name, buf] of layers) {
-    if (buf.pos.n === 0) continue;
+    if (buf.pos.n === 0 && buf.texts.length === 0) continue;
     const positions = buf.pos.finish();
     const colors = buf.col.finish();
-    out.push({ name, positions, colors });
+    out.push({ name, positions, colors, texts: buf.texts });
     transfer.push(positions.buffer, colors.buffer);
   }
   const header = db.header as unknown as { INSUNITS?: number } | undefined;

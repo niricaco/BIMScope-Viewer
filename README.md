@@ -50,7 +50,7 @@ Ready-to-run builds are available on the **[GitHub Releases](https://github.com/
 
 ## Features
 
-- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, hatches, dimensions and ACIS solids are not rendered yet.
+- **Multi-format 3D & BIM loading**: open `.ifc`, `.gltf`/`.glb`, `.obj`, `.stl`, `.fbx`, `.3mf`, `.dae`, SketchUp (`.skp`) and 2D/3D line drawings (`.dwg`, `.dxf`) via drag & drop, aligned in a shared coordinate system (with advisory notices for proprietary formats like `.nwd`, `.rvt`). Drawings are read locally in a Web Worker; CAD layers appear in the Layers panel. Text, point, hatch outlines, dimensions and block attributes are drawn; ACIS solids, wipeouts, multileaders and custom (proxy) objects of third-party add-ons are not rendered yet.
 - **Model management**: toggle, isolate, set opacity (`10–100%`) and discipline colour per file.
 - **WASD & Orbit navigation**:
   - **Orbit mode**: free mouse rotation + **WASD / arrows** and **Q/E** (up/down), `Shift` to speed up.
