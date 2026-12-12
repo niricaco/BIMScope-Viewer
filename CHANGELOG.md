@@ -13,6 +13,11 @@
 - Minimum orbit zoom distance is capped (0.3 units), so you can always zoom in close, also on very large drawings.
 - MTEXT cleaning removes more formatting codes (alignment, paragraph, colour, height) including ones whose backslash was lost ("qc;", "xqc;", "t0;", "\A1;").
 
+## [1.10.2] - 2026-12-12
+
+### Docs
+- Roadmap: basic BCF export / import (clashes and viewpoints, file-based) planned as an open-source feature.
+
 ## [1.10.1] - 2026-12-12
 
 ### Fixed

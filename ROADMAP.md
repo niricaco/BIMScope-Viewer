@@ -19,9 +19,12 @@ Ideas, bug reports and contributions are welcome — see [CONTRIBUTING.md](CONTR
 - [x] Clear message for unsupported proprietary formats (e.g. `.nwd`, `.rvt`) suggesting an IFC export.
 - [x] Open `.dwg` and `.dxf` drawings locally (LibreDWG WASM in a Web Worker): lines, polylines, arcs, circles, splines, blocks, layers.
 
-## 4. Community feedback
+## 4. Coordination
+- [ ] **Basic BCF export / import** (open BCF 2.1 / 3.0 `.bcfzip`): clashes and saved viewpoints as BCF topics with camera, section planes and snapshot; import BCF files from other tools (Revit, ArchiCAD, Solibri, Navisworks) and jump to their viewpoints. File-based, local only.
+
+## 5. Community feedback
 - [ ] Collect bug reports and feature requests via GitHub Issues.
 - [ ] Refine the core viewer features (navigation, sections, measurement, layers, clash detection) based on feedback.
 
-## 5. Editions
+## 6. Editions
 Kubiro stays open source. An optional, separate **Kubiro Cloud edition** with additional services may be offered in the future; it will not affect the license or the existing features of the open-source viewer.
