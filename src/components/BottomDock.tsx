@@ -102,7 +102,7 @@ export const BottomDock: React.FC<BottomDockProps> = ({
   ] as const;
 
   return (
-    <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-[95vw]">
+    <div className="pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-full">
       {/* Collapse / Expand toggle */}
       <button
         onClick={onToggleCollapse}

@@ -42,7 +42,12 @@ const DocViewer: React.FC<{ doc: DocItem }> = ({ doc }) => {
         const lib = await import('pdfjs-dist/web/pdf_viewer.mjs');
         if (disposed || !containerRef.current || !viewerRef.current) return;
         const eventBus = new lib.EventBus();
-        const linkService = new lib.PDFLinkService({ eventBus });
+        // External links open in a new tab (noopener), so the Kubiro page is never replaced.
+        const linkService = new lib.PDFLinkService({
+          eventBus,
+          externalLinkTarget: lib.LinkTarget?.BLANK ?? 2,
+          externalLinkRel: 'noopener noreferrer',
+        });
         const findController = new lib.PDFFindController({ linkService, eventBus });
         const viewer = new lib.PDFViewer({
           container: containerRef.current,

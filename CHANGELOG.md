@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.18.1] - 2026-12-12
+
+- **Document panel: links and toolbar.** External links in a PDF open in a new tab. The bottom toolbar fits the viewport width and no longer runs under an open document panel.
+
 ## [1.18.0] - 2026-12-12
 
 ### Added
