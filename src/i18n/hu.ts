@@ -137,6 +137,7 @@ export const hu = {
     guid: 'ID / GUID:',
     type: 'Típus:',
     storey: 'Szint:',
+    modelLabel: 'Modell',
     dimensions: 'Befoglaló méretek (m):',
     properties: 'Tulajdonságok és adatok:',
     focus: 'Fókusz 3D-ben',

@@ -137,6 +137,7 @@ export const en = {
     guid: 'ID / GUID:',
     type: 'Type:',
     storey: 'Storey:',
+    modelLabel: 'Model',
     dimensions: 'Bounding Box Dimensions (m):',
     properties: 'Properties & Attributes:',
     focus: 'Focus in 3D',

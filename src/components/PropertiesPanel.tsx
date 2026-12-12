@@ -75,7 +75,7 @@ export const PropertiesPanel: React.FC<PropertiesPanelProps> = ({ element, unitS
             </div>
             {modelName && (
               <div className="flex justify-between gap-2">
-                <span className="text-slate-400">{lang === 'hu' ? 'Modell' : 'Model'}</span>
+                <span className="text-slate-400">{t.inspector.modelLabel}</span>
                 <button type="button" onClick={() => go('model')} className={`${linkCls} truncate max-w-[190px]`} data-testid="link-model">{modelName}</button>
               </div>
             )}

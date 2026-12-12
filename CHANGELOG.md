@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.15.1] - 2026-12-12
+
+- **Properties card label translated.** The "Model" / "Modell" label on the element card now comes from the EN/HU dictionary.
+
 ## [1.15.0] - 2026-12-12
 
 ### Added
