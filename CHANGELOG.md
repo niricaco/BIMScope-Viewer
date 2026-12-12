@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## [1.16.1] - 2026-12-12
+
+### Fixed
+- A file opened by the user while the start-up sample project was still loading was overwritten by the sample a moment later (seen on cold starts). A user load now cancels the pending start-up load.
+- PDF: the parsed document is released after reading, scanned pages use smaller images and fewer pages on phones, pdfjs-dist and occt-import-js versions are pinned exactly.
+- End-to-end tests aim at drawing lines relative to the canvas instead of fixed screen pixels.
+
 ## [1.16.0] - 2026-12-12
 
 ### Added

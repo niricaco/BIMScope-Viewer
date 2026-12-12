@@ -1,71 +1,103 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from "@playwright/test";
 
 // Requires a production build (`npm run build`); see playwright.config.ts.
-const main = (page: Page) => page.getByRole('main');
-const canvasBox = async (page: Page) => (await page.locator('main canvas').first().boundingBox())!;
+const main = (page: Page) => page.getByRole("main");
+const canvasBox = async (page: Page) =>
+  (await page.locator("main canvas").first().boundingBox())!;
 
 test.beforeEach(async ({ page }) => {
-  page.on('pageerror', (e) => {
-    throw new Error('page error: ' + e.message);
+  page.on("pageerror", (e) => {
+    throw new Error("page error: " + e.message);
   });
-  await page.goto('/');
+  await page.goto("/");
 });
 
-test('opens a GLB file and lists it', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("opens a GLB file and lists it", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await expect(page.getByText(/1 elem/).first()).toBeVisible();
 });
 
-test('opens a DXF file and shows its layers', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
-  await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
-  await expect(page.getByText('WALLS · layers.dxf')).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('DOORS · layers.dxf')).toBeVisible({ timeout: 30_000 });
+test("opens a DXF file and shows its layers", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Layers \d/ })
+    .click();
+  await expect(page.getByText("WALLS · layers.dxf")).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("DOORS · layers.dxf")).toBeVisible({
+    timeout: 30_000,
+  });
 });
 
-test('loads the sample project', async ({ page }) => {
-  await page.getByRole('button', { name: 'Load Sample Project' }).click();
-  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
+test("loads the sample project", async ({ page }) => {
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({
+    timeout: 60_000,
+  });
 });
 
-test('edges can be switched off and on', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
-  const edges = main(page).getByRole('button', { name: 'Edges', exact: true });
-  await expect(edges).toHaveAttribute('aria-pressed', 'true'); // on by default
+test("edges can be switched off and on", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  const edges = main(page).getByRole("button", { name: "Edges", exact: true });
+  await expect(edges).toHaveAttribute("aria-pressed", "true"); // on by default
   await edges.click();
-  await expect(edges).toHaveAttribute('aria-pressed', 'false');
+  await expect(edges).toHaveAttribute("aria-pressed", "false");
   await edges.click();
-  await expect(edges).toHaveAttribute('aria-pressed', 'true');
+  await expect(edges).toHaveAttribute("aria-pressed", "true");
 });
 
-test('edges stay on after a big model is restored from storage (reload)', async ({ page }) => {
+test("edges stay on after a big model is restored from storage (reload)", async ({
+  page,
+}) => {
   // 2600 objects: above the old "auto-disable edges for big models" threshold.
-  let obj = '';
+  let obj = "";
   for (let i = 0; i < 2600; i++) {
     const x = (i % 52) * 2;
     const y = Math.floor(i / 52) * 2;
     const n = i * 3;
     obj += `o part${i}\nv ${x} ${y} 0\nv ${x + 1} ${y} 0\nv ${x} ${y + 1} 0\nf ${n + 1} ${n + 2} ${n + 3}\n`;
   }
-  await page.setInputFiles('input[type=file]', { name: 'many.obj', mimeType: 'text/plain', buffer: Buffer.from(obj) });
-  await expect(page.getByText('many.obj').first()).toBeVisible({ timeout: 60_000 });
-  const edges = main(page).getByRole('button', { name: 'Edges', exact: true });
-  await expect(edges).toHaveAttribute('aria-pressed', 'true');
+  await page.setInputFiles("input[type=file]", {
+    name: "many.obj",
+    mimeType: "text/plain",
+    buffer: Buffer.from(obj),
+  });
+  await expect(page.getByText("many.obj").first()).toBeVisible({
+    timeout: 60_000,
+  });
+  const edges = main(page).getByRole("button", { name: "Edges", exact: true });
+  await expect(edges).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(1500); // let the model reach IndexedDB
   await page.reload();
-  await expect(page.getByText('many.obj').first()).toBeVisible({ timeout: 60_000 });
-  await expect(edges).toHaveAttribute('aria-pressed', 'true');
-  expect(await page.evaluate(() => localStorage.getItem('kubiro_show_edges_v3'))).not.toBe('0');
+  await expect(page.getByText("many.obj").first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await expect(edges).toHaveAttribute("aria-pressed", "true");
+  expect(
+    await page.evaluate(() => localStorage.getItem("kubiro_show_edges_v3")),
+  ).not.toBe("0");
 });
 
-test('measure tool records a measurement', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("measure tool records a measurement", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1500);
-  await main(page).getByRole('button', { name: 'Measure', exact: true }).click();
+  await main(page)
+    .getByRole("button", { name: "Measure", exact: true })
+    .click();
   const b = await canvasBox(page);
   const pts: [number, number][] = [
     [b.x + b.width * 0.45, b.y + b.height * 0.5],
@@ -77,63 +109,88 @@ test('measure tool records a measurement', async ({ page }) => {
     await page.mouse.click(x, y);
     await page.waitForTimeout(250);
   }
-  await page.getByRole('button', { name: 'Measurements', exact: true }).click();
-  await expect(page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first()).toBeVisible();
+  await page.getByRole("button", { name: "Measurements", exact: true }).click();
+  await expect(
+    page.getByText(/\d+\.\d{3} m|\d+ mm|\d+\.\d cm/).first(),
+  ).toBeVisible();
 });
 
-test('section plane clips the model so it can no longer be picked', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("section plane clips the model so it can no longer be picked", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1500);
-  const section = main(page).getByRole('button', { name: 'Section', exact: true });
+  const section = main(page).getByRole("button", {
+    name: "Section",
+    exact: true,
+  });
   await section.click();
-  await expect(section).toHaveAttribute('aria-pressed', 'true');
-  const slider = main(page).getByRole('slider').first();
-  if ((await main(page).getByRole('slider').count()) === 0) {
-    await main(page).getByRole('button', { name: /^\+ / }).first().click(); // enable an axis
+  await expect(section).toHaveAttribute("aria-pressed", "true");
+  const slider = main(page).getByRole("slider").first();
+  if ((await main(page).getByRole("slider").count()) === 0) {
+    await main(page).getByRole("button", { name: /^\+ / }).first().click(); // enable an axis
   }
   await expect(slider).toBeVisible();
   // push the plane to its extreme so the whole box is cut away
   await slider.evaluate((el: HTMLInputElement) => {
-    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    const set = Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      "value",
+    )!.set!;
     set.call(el, el.min);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.dispatchEvent(new Event("input", { bubbles: true }));
   });
   await page.waitForTimeout(500);
   const b = await canvasBox(page);
   await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
-  await expect(page.getByTestId('properties-panel')).toHaveCount(0);
+  await expect(page.getByTestId("properties-panel")).toHaveCount(0);
 });
 
-test('click selects an element and Esc deselects it', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("click selects an element and Esc deselects it", async ({ page }) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1500);
   const b = await canvasBox(page);
   await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
-  await expect(page.getByText('RedBox').first()).toBeVisible({ timeout: 5_000 });
-  await page.keyboard.press('Escape');
-  await expect(page.getByText('RedBox')).toHaveCount(0);
+  await expect(page.getByText("RedBox").first()).toBeVisible({
+    timeout: 5_000,
+  });
+  await page.keyboard.press("Escape");
+  await expect(page.getByText("RedBox")).toHaveCount(0);
 });
 
-test('properties live in their own panel next to the Layers tab', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
-  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
+test("properties live in their own panel next to the Layers tab", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Layers \d/ })
+    .click();
   await page.waitForTimeout(1500);
   const b = await canvasBox(page);
   await page.mouse.click(b.x + b.width * 0.5, b.y + b.height * 0.5);
-  await expect(page.getByTestId('properties-panel')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByTestId("properties-panel")).toBeVisible({
+    timeout: 5_000,
+  });
   // the sidebar still shows the Layers tab content
-  await expect(page.getByText('IfcMesh').first()).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(page.getByTestId('properties-panel')).toHaveCount(0);
+  await expect(page.getByText("IfcMesh").first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("properties-panel")).toHaveCount(0);
 });
 
-test('sidebar can be resized by dragging its edge', async ({ page }) => {
-  const sep = page.getByRole('separator');
+test("sidebar can be resized by dragging its edge", async ({ page }) => {
+  const sep = page.getByRole("separator");
   await sep.hover({ trial: true }); // waits until the startup overlay is gone and the handle is clickable
-  const aside = page.locator('aside').first();
+  const aside = page.locator("aside").first();
   const before = (await aside.boundingBox())!.width;
   const sb = (await sep.boundingBox())!;
   await page.mouse.move(sb.x + sb.width / 2, sb.y + 200);
@@ -143,31 +200,59 @@ test('sidebar can be resized by dragging its edge', async ({ page }) => {
   const after = (await aside.boundingBox())!.width;
   expect(after).toBeGreaterThan(before + 80);
   await page.reload();
-  expect((await page.locator('aside').first().boundingBox())!.width).toBeGreaterThan(before + 80);
+  expect(
+    (await page.locator("aside").first().boundingBox())!.width,
+  ).toBeGreaterThan(before + 80);
 });
 
-test('group clash rules: models 1-to-1 reports group names, one big group reports nothing', async ({ page }) => {
-  await page.getByRole('button', { name: 'Load Sample Project' }).click();
-  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({ timeout: 60_000 });
-  await page.getByRole('complementary').getByRole('button', { name: /^Clash/ }).click();
-  await page.getByRole('tab', { name: 'Groups' }).click();
-  await expect(page.getByTestId('clash-groups-editor')).toBeVisible();
+test("group clash rules: models 1-to-1 reports group names, one big group reports nothing", async ({
+  page,
+}) => {
+  await page.getByRole("button", { name: "Load Sample Project" }).click();
+  await expect(page.getByText(/IFC2X3|IFC4/).first()).toBeVisible({
+    timeout: 60_000,
+  });
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Clash/ })
+    .click();
+  await page.getByRole("tab", { name: "Groups" }).click();
+  await expect(page.getByTestId("clash-groups-editor")).toBeVisible();
 
   // quick mode: one group per model, then run
-  await page.getByRole('button', { name: 'Models 1-to-1' }).click();
-  expect(await page.getByTestId('clash-group').count()).toBeGreaterThanOrEqual(2);
-  await page.getByRole('button', { name: /Run clash detection|Run/i }).first().click();
+  await page.getByRole("button", { name: "Models 1-to-1" }).click();
+  expect(await page.getByTestId("clash-group").count()).toBeGreaterThanOrEqual(
+    2,
+  );
+  await page
+    .getByRole("button", { name: /Run clash detection|Run/i })
+    .first()
+    .click();
   await expect(page.getByText(/ × /).first()).toBeVisible({ timeout: 60_000 }); // "Group A × Group B"
 
   // put every model into one group: nothing may be tested any more
-  await page.getByRole('button', { name: 'Clear' }).first().click().catch(() => {});
-  const groups = page.getByTestId('clash-group');
+  await page
+    .getByRole("button", { name: "Clear" })
+    .first()
+    .click()
+    .catch(() => {});
+  const groups = page.getByTestId("clash-group");
   const n = await groups.count();
-  for (let i = n - 1; i > 0; i--) await groups.nth(i).getByRole('button', { name: 'Delete group' }).click();
-  const select = groups.first().getByRole('combobox');
-  const options = await select.locator('option').evaluateAll((els) => els.map((e) => (e as HTMLOptionElement).value).filter((v) => v.startsWith('model:')));
+  for (let i = n - 1; i > 0; i--)
+    await groups.nth(i).getByRole("button", { name: "Delete group" }).click();
+  const select = groups.first().getByRole("combobox");
+  const options = await select
+    .locator("option")
+    .evaluateAll((els) =>
+      els
+        .map((e) => (e as HTMLOptionElement).value)
+        .filter((v) => v.startsWith("model:")),
+    );
   for (const v of options) await select.selectOption(v);
-  await page.getByRole('button', { name: /Run clash detection|Run/i }).first().click();
+  await page
+    .getByRole("button", { name: /Run clash detection|Run/i })
+    .first()
+    .click();
   await expect(page.getByText(/ × /)).toHaveCount(0);
 });
 
@@ -176,256 +261,394 @@ test('group clash rules: models 1-to-1 reports group names, one big group report
 const idbDump = (page: Page) =>
   page.evaluate(
     () =>
-      new Promise<{ models: string[]; sessions: string[] }>((resolve, reject) => {
-        const req = indexedDB.open('kubiro_workspace_db');
-        req.onerror = () => reject(req.error);
-        req.onsuccess = () => {
-          const db = req.result;
-          const tx = db.transaction(['models_s', 'sessions'], 'readonly');
-          const m = tx.objectStore('models_s').getAll();
-          const s = tx.objectStore('sessions').getAll();
-          tx.oncomplete = () => {
-            db.close();
-            resolve({
-              models: (m.result as { sessionId: string; fileName: string }[]).map((r) => `${r.sessionId}|${r.fileName}`),
-              sessions: (s.result as { sessionId: string }[]).map((r) => r.sessionId),
-            });
+      new Promise<{ models: string[]; sessions: string[] }>(
+        (resolve, reject) => {
+          const req = indexedDB.open("kubiro_workspace_db");
+          req.onerror = () => reject(req.error);
+          req.onsuccess = () => {
+            const db = req.result;
+            const tx = db.transaction(["models_s", "sessions"], "readonly");
+            const m = tx.objectStore("models_s").getAll();
+            const s = tx.objectStore("sessions").getAll();
+            tx.oncomplete = () => {
+              db.close();
+              resolve({
+                models: (
+                  m.result as { sessionId: string; fileName: string }[]
+                ).map((r) => `${r.sessionId}|${r.fileName}`),
+                sessions: (s.result as { sessionId: string }[]).map(
+                  (r) => r.sessionId,
+                ),
+              });
+            };
           };
-        };
-      })
+        },
+      ),
   );
 
-test('two tabs keep separate models across reloads', async ({ page, context }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("two tabs keep separate models across reloads", async ({
+  page,
+  context,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1000);
 
   const other = await context.newPage();
-  await other.goto('/');
-  await other.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
-  await expect(other.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await other.goto("/");
+  await other.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(other.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await other.waitForTimeout(1000);
 
   await page.reload();
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText('layers.dxf')).toHaveCount(0);
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByText("layers.dxf")).toHaveCount(0);
   await other.reload();
-  await expect(other.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await expect(other.getByText('red-box.glb')).toHaveCount(0);
+  await expect(other.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(other.getByText("red-box.glb")).toHaveCount(0);
 
   const dump = await idbDump(page);
   expect(new Set(dump.sessions).size).toBe(2);
 });
 
-test('closed-tab data is kept for 30 days, then cleaned up; live tabs keep theirs', async ({ page, context }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("closed-tab data is kept for 30 days, then cleaned up; live tabs keep theirs", async ({
+  page,
+  context,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1000);
   // Fake a session whose tab is long gone.
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        const req = indexedDB.open('kubiro_workspace_db');
+        const req = indexedDB.open("kubiro_workspace_db");
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const db = req.result;
-          const tx = db.transaction(['models_s', 'sessions'], 'readwrite');
-          tx.objectStore('models_s').put({ sessionId: 'ghost', id: 'x', fileName: 'ghost.ifc', buffer: new Uint8Array(10), addedAt: 1 });
-          tx.objectStore('sessions').put({ sessionId: 'ghost', lastSeen: Date.now() - 31 * 24 * 3600_000 });
+          const tx = db.transaction(["models_s", "sessions"], "readwrite");
+          tx.objectStore("models_s").put({
+            sessionId: "ghost",
+            id: "x",
+            fileName: "ghost.ifc",
+            buffer: new Uint8Array(10),
+            addedAt: 1,
+          });
+          tx.objectStore("sessions").put({
+            sessionId: "ghost",
+            lastSeen: Date.now() - 31 * 24 * 3600_000,
+          });
           tx.oncomplete = () => {
             db.close();
             resolve();
           };
         };
-      })
+      }),
   );
-  expect((await idbDump(page)).sessions).toContain('ghost');
+  expect((await idbDump(page)).sessions).toContain("ghost");
   const other = await context.newPage(); // a second live tab starts and runs the cleanup
-  await other.goto('/');
-  await expect.poll(async () => (await idbDump(page)).sessions.includes('ghost'), { timeout: 15_000 }).toBe(false);
+  await other.goto("/");
+  await expect
+    .poll(async () => (await idbDump(page)).sessions.includes("ghost"), {
+      timeout: 15_000,
+    })
+    .toBe(false);
   const dump = await idbDump(page);
-  expect(dump.models.some((m) => m.endsWith('red-box.glb'))).toBe(true);
-  expect(dump.models.some((m) => m.includes('ghost'))).toBe(false);
+  expect(dump.models.some((m) => m.endsWith("red-box.glb"))).toBe(true);
+  expect(dump.models.some((m) => m.includes("ghost"))).toBe(false);
 });
 
-test('a closed tab keeps its data, a duplicated tab gets a copy', async ({ page, context }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("a closed tab keeps its data, a duplicated tab gets a copy", async ({
+  page,
+  context,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1000);
-  const firstId = await page.evaluate(() => sessionStorage.getItem('kubiro_session_id'));
+  const firstId = await page.evaluate(() =>
+    sessionStorage.getItem("kubiro_session_id"),
+  );
 
   // Duplicate: a new tab that inherited this tab's sessionStorage (same id while the original is open).
   const dup = await context.newPage();
   await dup.addInitScript((id) => {
     // what "Duplicate tab" does: the new tab inherits the sessionStorage of the original
-    if (!sessionStorage.getItem('kubiro_session_id')) {
-      sessionStorage.setItem('kubiro_session_id', id!);
-      sessionStorage.setItem('kubiro_workspace_mode_s', 'custom');
+    if (!sessionStorage.getItem("kubiro_session_id")) {
+      sessionStorage.setItem("kubiro_session_id", id!);
+      sessionStorage.setItem("kubiro_workspace_mode_s", "custom");
     }
   }, firstId);
-  await dup.goto('/');
-  await expect(dup.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
-  expect(await dup.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).not.toBe(firstId);
+  await dup.goto("/");
+  await expect(dup.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(
+    await dup.evaluate(() => sessionStorage.getItem("kubiro_session_id")),
+  ).not.toBe(firstId);
 
   // Closing both tabs and opening a new one removes nothing (30-day retention).
   await dup.close();
   await page.close();
   const fresh = await context.newPage();
-  await fresh.goto('/');
+  await fresh.goto("/");
   await fresh.waitForTimeout(3000);
   const dump = await idbDump(fresh);
-  expect(dump.models.filter((m) => m.endsWith('red-box.glb')).length).toBe(2);
+  expect(dump.models.filter((m) => m.endsWith("red-box.glb")).length).toBe(2);
 });
 
-test('view state survives a reload: section planes and the saved camera', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
-  const section = main(page).getByRole('button', { name: 'Section', exact: true });
+test("view state survives a reload: section planes and the saved camera", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
+  const section = main(page).getByRole("button", {
+    name: "Section",
+    exact: true,
+  });
   await section.click();
-  await expect(section).toHaveAttribute('aria-pressed', 'true');
+  await expect(section).toHaveAttribute("aria-pressed", "true");
   await page.waitForTimeout(1500); // debounced save
-  const saved = await page.evaluate(() => JSON.parse(sessionStorage.getItem('kubiro_workspace_state_s') ?? 'null'));
+  const saved = await page.evaluate(() =>
+    JSON.parse(sessionStorage.getItem("kubiro_workspace_state_s") ?? "null"),
+  );
   expect(saved.sectionEnabled).toBe(true);
   expect(saved.camera).not.toBeNull();
   await page.reload();
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
-  await expect(main(page).getByRole('button', { name: 'Section', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(
+    main(page).getByRole("button", { name: "Section", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
-test('storage panel shows usage and can delete stored data', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(page.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+test("storage panel shows usage and can delete stored data", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await page.waitForTimeout(1000);
-  await page.getByText('Storage', { exact: true }).click();
-  await expect(page.getByTestId('storage-panel')).toContainText('Saved in this tab');
-  await page.getByRole('button', { name: 'Delete stored data' }).click();
-  await page.getByRole('button', { name: 'Delete now' }).click();
-  await expect(page.getByTestId('storage-panel')).toContainText('0 ×');
+  await page.getByText("Storage", { exact: true }).click();
+  await expect(page.getByTestId("storage-panel")).toContainText(
+    "Saved in this tab",
+  );
+  await page.getByRole("button", { name: "Delete stored data" }).click();
+  await page.getByRole("button", { name: "Delete now" }).click();
+  await expect(page.getByTestId("storage-panel")).toContainText("0 ×");
 });
 
-test('pre-session saved models move into the first tab session', async ({ page }) => {
-  await page.goto('/icon.svg'); // non-app page of the same origin: set up the old v2 database
+test("pre-session saved models move into the first tab session", async ({
+  page,
+}) => {
+  await page.goto("/icon.svg"); // non-app page of the same origin: set up the old v2 database
   await page.evaluate(
     () =>
       new Promise<void>((resolve, reject) => {
-        localStorage.setItem('kubiro_workspace_mode', 'custom');
+        localStorage.setItem("kubiro_workspace_mode", "custom");
         sessionStorage.clear();
-        const del = indexedDB.deleteDatabase('kubiro_workspace_db'); // the app already created a v3 database
+        const del = indexedDB.deleteDatabase("kubiro_workspace_db"); // the app already created a v3 database
         del.onerror = () => reject(del.error);
         del.onsuccess = () => undefined;
-        const req = indexedDB.open('kubiro_workspace_db', 2);
+        const req = indexedDB.open("kubiro_workspace_db", 2);
         req.onupgradeneeded = () => {
-          req.result.createObjectStore('user_models', { keyPath: 'id' });
-          req.result.createObjectStore('viewpoints', { keyPath: 'id' });
+          req.result.createObjectStore("user_models", { keyPath: "id" });
+          req.result.createObjectStore("viewpoints", { keyPath: "id" });
         };
         req.onerror = () => reject(req.error);
         req.onsuccess = () => {
           const db = req.result;
-          const obj = 'o legacy\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n';
-          const tx = db.transaction('user_models', 'readwrite');
-          tx.objectStore('user_models').put({ id: 'm1', fileName: 'legacy.obj', buffer: new TextEncoder().encode(obj), addedAt: 1 });
+          const obj = "o legacy\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n";
+          const tx = db.transaction("user_models", "readwrite");
+          tx.objectStore("user_models").put({
+            id: "m1",
+            fileName: "legacy.obj",
+            buffer: new TextEncoder().encode(obj),
+            addedAt: 1,
+          });
           tx.oncomplete = () => {
             db.close();
             resolve();
           };
         };
-      })
+      }),
   );
-  await page.goto('/');
-  await expect(page.getByText('legacy.obj').first()).toBeVisible({ timeout: 30_000 });
+  await page.goto("/");
+  await expect(page.getByText("legacy.obj").first()).toBeVisible({
+    timeout: 30_000,
+  });
   const dump = await idbDump(page);
-  expect(dump.models.some((m) => m.endsWith('|legacy.obj'))).toBe(true);
+  expect(dump.models.some((m) => m.endsWith("|legacy.obj"))).toBe(true);
 });
 
-test('a new empty tab takes over the last closed tab, viewpoints are shared', async ({ context }) => {
+test("a new empty tab takes over the last closed tab, viewpoints are shared", async ({
+  context,
+}) => {
   const keeper = await context.newPage();
-  await keeper.goto('/icon.svg'); // keeps the browser context alive without being an app tab
+  await keeper.goto("/icon.svg"); // keeps the browser context alive without being an app tab
   const first = await context.newPage();
-  await first.goto('/');
-  await first.setInputFiles('input[type=file]', 'tests/fixtures/red-box.glb');
-  await expect(first.getByText('red-box.glb').first()).toBeVisible({ timeout: 20_000 });
+  await first.goto("/");
+  await first.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(first.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 20_000,
+  });
   await first.waitForTimeout(1500);
-  const sidFirst = await first.evaluate(() => sessionStorage.getItem('kubiro_session_id'));
+  const sidFirst = await first.evaluate(() =>
+    sessionStorage.getItem("kubiro_session_id"),
+  );
 
   // A second tab opened while the first is still open stays separate (does not take over a live session).
   const second = await context.newPage();
-  await second.goto('/');
+  await second.goto("/");
   await second.waitForTimeout(2500);
-  await expect(second.getByText('red-box.glb')).toHaveCount(0);
-  expect(await second.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).not.toBe(sidFirst);
+  await expect(second.getByText("red-box.glb")).toHaveCount(0);
+  expect(
+    await second.evaluate(() => sessionStorage.getItem("kubiro_session_id")),
+  ).not.toBe(sidFirst);
   await second.close();
 
   await first.close();
   await keeper.waitForTimeout(1500); // let the closed tab's lock go
   const third = await context.newPage();
-  await third.goto('/');
-  await expect(third.getByText('red-box.glb').first()).toBeVisible({ timeout: 30_000 });
-  expect(await third.evaluate(() => sessionStorage.getItem('kubiro_session_id'))).toBe(sidFirst);
+  await third.goto("/");
+  await expect(third.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  expect(
+    await third.evaluate(() => sessionStorage.getItem("kubiro_session_id")),
+  ).toBe(sidFirst);
 });
 
-test('2D drawing with text, hatch, point, dimension and a Z-less SOLID loads without warnings', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
-  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
+test("2D drawing with text, hatch, point, dimension and a Z-less SOLID loads without warnings", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/annotated.dxf");
+  await expect(page.getByText("annotated.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.getByText(/Some objects are not shown/)).toHaveCount(0);
-  await page.getByRole('button', { name: /^Layers \d/ }).first().click();
-  await expect(page.getByText('NOTES').first()).toBeVisible();
-  await expect(page.getByText('PLAN').first()).toBeVisible();
+  await page
+    .getByRole("button", { name: /^Layers \d/ })
+    .first()
+    .click();
+  await expect(page.getByText("NOTES").first()).toBeVisible();
+  await expect(page.getByText("PLAN").first()).toBeVisible();
 });
 
-test('stray far-away objects stay in the drawing, are marked, and can be jumped to', async ({ page }) => {
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/stray.dxf');
-  await expect(page.getByText('stray.dxf').first()).toBeVisible({ timeout: 30_000 });
+test("stray far-away objects stay in the drawing, are marked, and can be jumped to", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/stray.dxf");
+  await expect(page.getByText("stray.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await expect(page.getByText(/distant object groups/)).toBeVisible();
   await expect(page.getByText(/Unusual drawing size/)).toHaveCount(0);
-  await expect(page.getByTestId('stray-groups')).toContainText('Distant objects (2)');
+  await expect(page.getByTestId("stray-groups")).toContainText(
+    "Distant objects (2)",
+  );
   // red markers are always on screen (ring or edge arrow)
-  await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
-  await page.getByTestId('stray-groups').getByRole('button').first().click();
-  await expect(page.getByTitle('Jump to these objects').first()).toBeVisible();
+  await expect(page.getByTitle("Jump to these objects").first()).toBeVisible();
+  await page.getByTestId("stray-groups").getByRole("button").first().click();
+  await expect(page.getByTitle("Jump to these objects").first()).toBeVisible();
   // the far cluster is now the active sheet: a way back to the main drawing is offered (list and marker)
-  await expect(page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' })).toBeVisible();
-  await page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' }).click();
-  await expect(page.getByTestId('stray-groups').getByRole('button', { name: '← Main drawing' })).toHaveCount(0);
+  await expect(
+    page
+      .getByTestId("stray-groups")
+      .getByRole("button", { name: "← Main drawing" }),
+  ).toBeVisible();
+  await page
+    .getByTestId("stray-groups")
+    .getByRole("button", { name: "← Main drawing" })
+    .click();
+  await expect(
+    page
+      .getByTestId("stray-groups")
+      .getByRole("button", { name: "← Main drawing" }),
+  ).toHaveCount(0);
   // axis compass
-  await expect(page.getByLabel('Axes')).toBeVisible();
+  await expect(page.getByLabel("Axes")).toBeVisible();
 });
 
-test('measure label size is a remembered setting', async ({ page }) => {
-  await page.getByRole('button', { name: /Measure|Mérés/ }).first().click();
-  await page.getByRole('button', { name: 'A', exact: true }).nth(3).click();
-  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('kubiro_measure_label_v1') || '{}'));
+test("measure label size is a remembered setting", async ({ page }) => {
+  await page
+    .getByRole("button", { name: /Measure|Mérés/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "A", exact: true }).nth(3).click();
+  const stored = await page.evaluate(() =>
+    JSON.parse(localStorage.getItem("kubiro_measure_label_v1") || "{}"),
+  );
   expect(stored.size).toBe(21);
 });
 
-test('diagnostics of a drawing can be copied without names or text', async ({ page, context }) => {
-  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/annotated.dxf');
-  await expect(page.getByText('annotated.dxf').first()).toBeVisible({ timeout: 30_000 });
-  await page.getByTestId('copy-diagnostics').click();
+test("diagnostics of a drawing can be copied without names or text", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.setInputFiles("input[type=file]", "tests/fixtures/annotated.dxf");
+  await expect(page.getByText("annotated.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.getByTestId("copy-diagnostics").click();
   const text = await page.evaluate(() => navigator.clipboard.readText());
   const d = JSON.parse(text);
   expect(d.counts.typeCounts.TEXT).toBe(1);
-  expect(d.file.name).toBe('(hidden)');
-  expect(text).not.toContain('ROOM 101');
-  expect(text).not.toContain('PLAN');
+  expect(d.file.name).toBe("(hidden)");
+  expect(text).not.toContain("ROOM 101");
+  expect(text).not.toContain("PLAN");
 });
 
 // General rule: selection and the properties panel work the same for every format (see ARCHITECTURE.md).
-for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
-  test(`click selects an object and shows its properties: ${fixture}`, async ({ page }) => {
+for (const fixture of ["red-box.glb", "layers.dxf", "annotated.dxf"]) {
+  test(`click selects an object and shows its properties: ${fixture}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1400, height: 800 });
-    await page.setInputFiles('input[type=file]', `tests/fixtures/${fixture}`);
-    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    await page.setInputFiles("input[type=file]", `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({
+      timeout: 30_000,
+    });
     await page.waitForTimeout(1500);
     const box = await canvasBox(page);
     let selected = false;
-    if (fixture === 'layers.dxf') {
+    if (fixture === "layers.dxf") {
       // thin lines: zoom-extents (deterministic framing), then aim at the left edge of the outline rectangle
       await fitView(page);
       for (const px of [378, 379, 380, 381, 382]) {
-        await page.mouse.click(px, 400);
+        await page.mouse.click(...(await at(page, px, 400)));
         await page.waitForTimeout(100);
-        if ((await page.getByText('Bounding Box').count()) > 0) selected = true;
+        if ((await page.getByText("Bounding Box").count()) > 0) selected = true;
+        if (selected) break;
+      }
+    }
+    if (fixture === "annotated.dxf") {
+      // zoom-extents, then aim at the bottom edge of the triangle (reference pixels, mapped onto the canvas)
+      await fitView(page);
+      for (const px of [1080, 1100, 1120]) {
+        for (const py of [678, 679, 680]) {
+          await page.mouse.click(...(await at(page, px, py)));
+          await page.waitForTimeout(100);
+          if ((await page.getByText("Bounding Box").count()) > 0)
+            selected = true;
+          if (selected) break;
+        }
         if (selected) break;
       }
     }
@@ -433,26 +656,51 @@ for (const fixture of ['red-box.glb', 'layers.dxf', 'annotated.dxf']) {
       for (let x = 0.1; x < 0.9 && !selected; x += 0.04) {
         await page.mouse.click(box.x + box.width * x, box.y + box.height * y);
         await page.waitForTimeout(80);
-        selected = (await page.getByText('Bounding Box').count()) > 0;
+        selected = (await page.getByText("Bounding Box").count()) > 0;
       }
     }
     expect(selected).toBe(true);
   });
 }
 
+// Reference framing was measured at a 1400x800 viewport (canvas 340,48 .. 1400,800); this maps those pixels onto the
+// canvas actually present, so a small layout change moves the click targets with it.
+const at = async (
+  page: Page,
+  x: number,
+  y: number,
+): Promise<[number, number]> => {
+  const b = await canvasBox(page);
+  return [
+    b.x + ((x - 340) / 1060) * b.width,
+    b.y + ((y - 48) / 752) * b.height,
+  ];
+};
+
 // Zoom extents (double middle click) gives a deterministic framing for pixel-aimed tests.
 const fitView = async (page: Page) => {
   await page.waitForTimeout(1500);
-  await page.mouse.dblclick(900, 500, { button: 'middle' });
+  await page.mouse.dblclick(900, 500, { button: "middle" });
   await page.waitForTimeout(2800);
 };
 
 // General rule, part 2: layers list, selection, properties and measuring work for every mesh format.
-for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae', 'two-boxes.3mf', 'box.step']) {
-  test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({ page }) => {
+for (const fixture of [
+  "red-box.glb",
+  "two-boxes.obj",
+  "box.stl",
+  "two-boxes.dae",
+  "two-boxes.3mf",
+  "box.step",
+]) {
+  test(`mesh format works end to end (select, properties, layers, measure): ${fixture}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1400, height: 800 });
-    await page.setInputFiles('input[type=file]', `tests/fixtures/${fixture}`);
-    await expect(page.getByText(fixture).first()).toBeVisible({ timeout: 30_000 });
+    await page.setInputFiles("input[type=file]", `tests/fixtures/${fixture}`);
+    await expect(page.getByText(fixture).first()).toBeVisible({
+      timeout: 30_000,
+    });
     await page.waitForTimeout(2000);
     const box = await canvasBox(page);
     // two distinct points on the model, found by selecting
@@ -461,85 +709,146 @@ for (const fixture of ['red-box.glb', 'two-boxes.obj', 'box.stl', 'two-boxes.dae
       for (let x = 0.2; x < 0.85 && hits.length < 2; x += 0.05) {
         const px = box.x + box.width * x;
         const py = box.y + box.height * y;
-        if (hits.length === 1 && Math.hypot(px - hits[0].x, py - hits[0].y) < 40) continue;
+        if (
+          hits.length === 1 &&
+          Math.hypot(px - hits[0].x, py - hits[0].y) < 40
+        )
+          continue;
         await page.mouse.click(px, py);
         await page.waitForTimeout(60);
-        if ((await page.getByText('Bounding Box').count()) > 0) hits.push({ x: px, y: py });
+        if ((await page.getByText("Bounding Box").count()) > 0)
+          hits.push({ x: px, y: py });
       }
     }
     expect(hits.length).toBe(2);
     // properties panel has content for the selected object
-    await expect(page.getByText('Bounding Box').first()).toBeVisible();
+    await expect(page.getByText("Bounding Box").first()).toBeVisible();
     // layers/categories tab lists the model's types
-    await expect(page.getByRole('complementary').getByRole('button', { name: /^Layers [1-9]/ })).toBeVisible();
+    await expect(
+      page
+        .getByRole("complementary")
+        .getByRole("button", { name: /^Layers [1-9]/ }),
+    ).toBeVisible();
     // measuring between the two points
-    await page.getByRole('button', { name: 'Measure', exact: true }).last().click();
+    await page
+      .getByRole("button", { name: "Measure", exact: true })
+      .last()
+      .click();
     await page.mouse.click(hits[0].x, hits[0].y);
     await page.mouse.click(hits[1].x, hits[1].y);
-    await page.getByRole('complementary').getByRole('button', { name: /^Measure/ }).first().click();
-    await expect(page.getByText(/M-1/).first()).toBeVisible({ timeout: 10_000 });
+    await page
+      .getByRole("complementary")
+      .getByRole("button", { name: /^Measure/ })
+      .first()
+      .click();
+    await expect(page.getByText(/M-1/).first()).toBeVisible({
+      timeout: 10_000,
+    });
   });
 }
 
-test('measuring snaps to drawing lines in a DXF and offers the perpendicular', async ({ page }) => {
+test("measuring snaps to drawing lines in a DXF and offers the perpendicular", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
-  await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await fitView(page);
-  await page.getByRole('button', { name: 'Measure', exact: true }).last().click();
+  await page
+    .getByRole("button", { name: "Measure", exact: true })
+    .last()
+    .click();
   // first point on the top edge, cursor near (not exactly on) the bottom edge: the foot of the perpendicular is offered
-  await page.mouse.move(440, 131);
+  await page.mouse.move(...(await at(page, 440, 131)));
   await page.waitForTimeout(150);
-  await page.mouse.click(440, 131);
-  await page.mouse.move(432, 718);
+  await page.mouse.click(...(await at(page, 440, 131)));
+  await page.mouse.move(...(await at(page, 432, 718)));
   await page.waitForTimeout(200);
-  await page.mouse.move(433, 718);
-  await expect(page.getByText(/Perpendicular \(90/)).toBeVisible({ timeout: 5000 });
-  await page.mouse.click(433, 718);
-  await page.getByRole('complementary').getByRole('button', { name: /^Measure/ }).first().click();
+  await page.mouse.move(...(await at(page, 433, 718)));
+  await expect(page.getByText(/Perpendicular \(90/)).toBeVisible({
+    timeout: 5000,
+  });
+  await page.mouse.click(...(await at(page, 433, 718)));
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Measure/ })
+    .first()
+    .click();
   await expect(page.getByText(/M-1/).first()).toBeVisible({ timeout: 10_000 });
 });
 
-test('unit switch next to the language switch, remembered', async ({ page }) => {
-  const sw = page.getByTestId('unit-switch');
-  await expect(sw).toHaveText('m');
+test("unit switch next to the language switch, remembered", async ({
+  page,
+}) => {
+  const sw = page.getByTestId("unit-switch");
+  await expect(sw).toHaveText("m");
   await sw.click();
-  await expect(sw).toHaveText('ft·in');
-  expect(await page.evaluate(() => localStorage.getItem('kubiro_unit_system'))).toBe('ft');
+  await expect(sw).toHaveText("ft·in");
+  expect(
+    await page.evaluate(() => localStorage.getItem("kubiro_unit_system")),
+  ).toBe("ft");
   await page.reload();
-  await expect(page.getByTestId('unit-switch')).toHaveText('ft·in');
+  await expect(page.getByTestId("unit-switch")).toHaveText("ft·in");
 });
 
-test('properties card links open the matching entry in the left sidebar', async ({ page }) => {
+test("properties card links open the matching entry in the left sidebar", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/layers.dxf');
-  await expect(page.getByText('layers.dxf').first()).toBeVisible({ timeout: 30_000 });
+  await page.setInputFiles("input[type=file]", "tests/fixtures/layers.dxf");
+  await expect(page.getByText("layers.dxf").first()).toBeVisible({
+    timeout: 30_000,
+  });
   await fitView(page);
   let selected = false;
   for (const px of [378, 379, 380, 381, 382]) {
-    await page.mouse.click(px, 400);
+    await page.mouse.click(...(await at(page, px, 400)));
     await page.waitForTimeout(100);
-    selected = (await page.getByTestId('properties-panel').count()) > 0;
+    selected = (await page.getByTestId("properties-panel").count()) > 0;
     if (selected) break;
   }
   expect(selected).toBe(true);
-  await page.getByTestId('link-type').click();
+  await page.getByTestId("link-type").click();
   await expect(page.locator('[data-nav^="type:"]').first()).toBeVisible();
-  await page.getByTestId('link-model').click();
+  await page.getByTestId("link-model").click();
   await expect(page.locator('[data-nav^="model:"]').first()).toBeVisible();
 });
 
-test('PDF: vector page opens as a drawing with layers, selection and scale control', async ({ page }) => {
+test("PDF: vector page opens as a drawing with layers, selection and scale control", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 1400, height: 800 });
-  await page.setInputFiles('input[type=file]', 'tests/fixtures/plan.pdf');
-  await expect(page.getByText('plan.pdf').first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByTestId('scale-control')).toBeVisible();
+  await page.setInputFiles("input[type=file]", "tests/fixtures/plan.pdf");
+  await expect(page.getByText("plan.pdf").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await expect(page.getByTestId("scale-control")).toBeVisible();
   // the optional-content layer is listed as a layer
-  await page.getByRole('complementary').getByRole('button', { name: /^Layers \d/ }).click();
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Layers \d/ })
+    .click();
   await expect(page.getByText(/Walls/).first()).toBeVisible();
   // a scale change rebuilds the page
-  await page.getByRole('complementary').getByRole('button', { name: /^Files/ }).click();
-  await page.getByLabel('Scale denominator').fill('100');
-  await page.getByRole('button', { name: 'Set', exact: true }).click();
-  await expect(page.getByLabel('Scale denominator')).toHaveValue('100');
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: /^Files/ })
+    .click();
+  await page.getByLabel("Scale denominator").fill("100");
+  await page.getByRole("button", { name: "Set", exact: true }).click();
+  await expect(page.getByLabel("Scale denominator")).toHaveValue("100");
+});
+
+test("opening a file while the start-up sample is still loading is not overwritten by the sample", async ({
+  page,
+}) => {
+  await page.setInputFiles("input[type=file]", "tests/fixtures/red-box.glb");
+  await expect(page.getByText("red-box.glb").first()).toBeVisible({
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(8000);
+  await expect(page.getByText("red-box.glb").first()).toBeVisible();
+  await expect(page.getByText(/\.ifc/)).toHaveCount(0);
 });

@@ -257,6 +257,7 @@ export default function App() {
     []
   );
 
+  const loadEpochRef = useRef(0);
   const loadFilesBuffers = useCallback(
     async (
       entries: {
@@ -266,8 +267,11 @@ export default function App() {
         storageId?: string;
       }[],
       resetExisting = false,
-      persistAction: 'none' | 'replace' | 'append' = 'none'
+      persistAction: 'none' | 'replace' | 'append' = 'none',
+      /** Start-up loads pass the epoch they began in; a later user load makes them stale and they are dropped. */
+      epoch?: number
     ) => {
+      if (epoch === undefined) loadEpochRef.current++;
       setErrorMsg(null);
       if (resetExisting) {
         sharedOffsetRef.current = null;
@@ -468,6 +472,10 @@ export default function App() {
         }
       }
 
+      if (epoch !== undefined && epoch !== loadEpochRef.current) {
+        // the user opened files while this start-up load was running: theirs wins
+        return;
+      }
       setLoadingState(null);
       if (newlyLoaded.length === 0) return;
 
@@ -604,6 +612,7 @@ export default function App() {
 
   useEffect(() => {
     let active = true;
+    const startEpoch = loadEpochRef.current;
     (async () => {
       try {
         const mode = getWorkspaceMode();
@@ -626,7 +635,8 @@ export default function App() {
                 storageId: s.id,
               })),
               true,
-              'none'
+              'none',
+              startEpoch
             );
           } else {
             setLoadingState(null);
@@ -641,7 +651,7 @@ export default function App() {
 
         const samples = buildSampleIfcModels();
         if (active) {
-          await loadFilesBuffers(samples, true, 'none');
+          await loadFilesBuffers(samples, true, 'none', startEpoch);
         }
       } catch {
         if (active) setLoadingState(null);
